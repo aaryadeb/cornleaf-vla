@@ -58,7 +58,9 @@ and the bridge is Python 3).
    - GitHub CLI: `sudo apt install gh` (or see cli.github.com), `gh auth login` -> HTTPS -> browser/code login.
    - or a personal access token (github.com -> Settings -> Developer settings -> fine-grained token, read/write
      access to `cornleaf-vla` only) used as the password when git asks.
-2. `cd ~ && git clone https://github.com/<your-user>/cornleaf-vla.git && cd cornleaf-vla`
+2. `cd ~ && git clone https://github.com/aaryadeb/cornleaf-vla.git && cd cornleaf-vla`
+   Clone into your home folder, NOT into a catkin workspace: the robot scripts are plain rospy scripts run with
+   `python3 robot/...`, not a ROS package (no package.xml), so nothing needs building.
 3. Install Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`, open a new terminal, then `claude doctor`.
 4. Start it inside the repo: `cd ~/cornleaf-vla && claude`. Sign in with the same claude.ai account (it shows a
    URL/code; you can open it on another device if the robot PC has no browser).
@@ -97,6 +99,14 @@ and the bridge is Python 3).
    images into the 512x384 the policy was trained on. GPU memory use should be ~2-3 GB (`nvidia-smi`).
 
 ## Step 6 (robot PC): ROS, cameras and the camera mounts
+Two kinds of terminals from here on:
+- **Policy server terminal**: `conda activate lerobot061` (step 5), nothing from ROS.
+- **ROS terminals** (driver, cameras, every `python3 robot/...`): `conda deactivate` (until no `(base)` /
+  `(lerobot061)` in the prompt), then `source /opt/ros/noetic/setup.bash` and
+  `source ~/<kortex catkin ws>/devel/setup.bash` (the workspace where `kortex_driver` is built, e.g. `~/catkin_ws`),
+  then `cd ~/cornleaf-vla`. Check: `python3 -c "import rospy, kortex_driver.msg"` prints nothing.
+  The robot scripts need the system python3 (rospy + the kortex_driver messages), not conda's python 3.12.
+
 1. Start the arm driver as you normally do, e.g.
    `roslaunch kortex_driver kortex_driver.launch arm:=gen3_lite ip_address:=<arm IP> gripper:=gen3_lite_2f`.
 2. Check the names the robot code assumes (`robot/kortex_ros.py`), with `my_gen3_lite` = the robot name:
