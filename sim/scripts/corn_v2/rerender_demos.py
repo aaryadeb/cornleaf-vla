@@ -1,0 +1,159 @@
+"""
+Re-render recorded demos with the current camera config (2026-12-07: scene camera on the Jackal plate, both cameras
+512x384) by replaying them: same plant pose, same target leaf and instruction, recorded actions open-loop. The env's
+success check must fire again, else the episode is dropped. Frames, state and joint targets are re-recorded in the
+same order as scripted_expert.py (camera + state, then step with the action, then joint targets), so images and
+state always come from the replay itself.
+
+Writes <out_dir>/<source folder name>/<same file name>.npz with the source's metadata plus `source_file`.
+Skips outputs that already exist, so a stopped run can be restarted with the same command.
+
+Usage:
+    .\isaaclab.bat -p scripts\corn_v2\rerender_demos.py --headless
+"""
+
+import argparse
+
+from isaaclab.app import AppLauncher
+
+parser = argparse.ArgumentParser(description="Re-render recorded demos with the current cameras.")
+parser.add_argument("--src_dirs", nargs="+", default=[
+    "C:/IsaacLab/outputs/corn_v2/scripted_demos_thin_full",
+    "C:/IsaacLab/outputs/corn_v2/transformed_demos",
+    "C:/IsaacLab/outputs/corn_v2/teleop_demos_thin",
+    "C:/IsaacLab/outputs/corn_v2/teleop_demos_thin_leaf003",
+])
+parser.add_argument("--out_dir", default="C:/IsaacLab/outputs/corn_v2/rerender_512")
+parser.add_argument("--settle", type=int, default=40, help="steps holding the first action before recording (10 left some replays ~0.5 cm off and they failed; 40 fixed it in a 4-episode test)")
+parser.add_argument("--max_episodes", type=int, default=0, help="stop after this many (0 = all), for testing")
+parser.add_argument("--extra_hold", type=int, default=45, help="if the recorded actions end without success, hold the last one this many steps")
+parser.add_argument("--post_hold", type=int, default=0,
+                    help="after the success check fires, keep recording this many more frames holding that step's action "
+                         "(gripper closed, arm still); the episode is kept only if the grasp still holds at the end. 0 = stop at success (old)")
+AppLauncher.add_app_launcher_args(parser)
+args_cli = parser.parse_args()
+args_cli.enable_cameras = True
+
+app_launcher = AppLauncher(args_cli)
+simulation_app = app_launcher.app
+
+# ── imports after sim launch ──────────────────────────────────────────────────
+import glob
+import os
+import time
+
+import gymnasium as gym
+import numpy as np
+import torch
+
+import isaaclab_tasks  # noqa: F401
+from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import CornLeafGraspV2EnvCfg
+
+BLACK_MEAN = 5.0            # as the recorders: any frame darker than this rejects the episode
+
+env_cfg = CornLeafGraspV2EnvCfg()
+env_cfg.scene.num_envs = 1
+env_cfg.episode_length_s = 3600.0           # no time-outs: episode lengths come from the recordings
+env_cfg.success_terminates = args_cli.post_hold == 0   # held frames need the episode to keep running past success
+env = gym.make("Isaac-CornLeafGrasp-v2", cfg=env_cfg)
+raw_env = env.unwrapped
+dev = raw_env.device
+plant = raw_env.corn_plant
+origin = raw_env.scene.env_origins[0]
+leaf_index = {name: i for i, name in enumerate(raw_env.LEAF_NAMES)}
+
+
+def replay(d):
+    """Replay one recorded episode. Returns (buffers, success, max EE deviation from the recording in cm, why)."""
+    action = torch.tensor(d["action"], device=dev)
+    rec_state = d["state"]
+    env.reset()
+    raw_env.instructions[0] = str(d["instruction"])
+    pose = torch.tensor(np.concatenate([d["plant_pos"], d["plant_quat"]]), device=dev).unsqueeze(0)
+    pose[:, 0:3] += origin
+    plant.write_root_pose_to_sim(pose)
+    plant.write_root_velocity_to_sim(torch.zeros(1, 6, device=dev))
+    q0 = plant.data.default_joint_pos
+    plant.write_joint_state_to_sim(q0, torch.zeros_like(q0))
+    raw_env.set_target_leaf(0, leaf_index[str(d["target_leaf"])])
+    for _ in range(args_cli.settle):
+        obs, _, _, _, _ = env.step(action[0:1])
+    buf = {"wrist": [], "scene": [], "state": [], "action": [], "joint_targets": []}
+    global start_dev
+    start_dev = float(np.linalg.norm(obs["policy"][0, 7:10].cpu().numpy() - rec_state[0, 7:10])) * 100
+    max_dev = 0.0
+    n = len(action)
+    t_success = None                          # --post_hold: step at which the success check first fired
+    for t in range(n + args_cli.extra_hold + args_cli.post_hold):
+        if t_success is None:
+            a = action[min(t, n - 1)].unsqueeze(0)
+        # after success: keep `a` (the action of the success step) for the held frames
+        buf["wrist"].append(raw_env.wrist_camera.data.output["rgb"][0, :, :, :3].cpu().numpy())
+        buf["scene"].append(raw_env.scene_camera.data.output["rgb"][0, :, :, :3].cpu().numpy())
+        state = obs["policy"][0].cpu().numpy()
+        buf["state"].append(state)
+        buf["action"].append(a[0].cpu().numpy())
+        if t < n:
+            max_dev = max(max_dev, float(np.linalg.norm(state[7:10] - rec_state[t, 7:10])) * 100)
+        obs, _, terminated, truncated, _ = env.step(a)
+        buf["joint_targets"].append(raw_env._joint_pos_targets[0].cpu().numpy())
+        if terminated.any():
+            return buf, True, max_dev, "ok"
+        if truncated.any():
+            return buf, False, max_dev, "physics_blowup"
+        if args_cli.post_hold:
+            g = raw_env.grasp_info
+            if t_success is None and bool(g["success"][0]):
+                t_success = t
+            if t_success is not None and t - t_success >= args_cli.post_hold:
+                held = int(g["hold_steps"][0]) >= raw_env.cfg.success_hold_steps + args_cli.post_hold
+                return buf, held, max_dev, "ok" if held else (f"lost_during_hold(closure {g['closure'][0].item():.2f}, "
+                                                              f"leaf points between fingers {int(g['n_inside'][0])})")
+    g = raw_env.grasp_info
+    return buf, False, max_dev, (f"no_success(closure {g['closure'][0].item():.2f}, leaf points between fingers "
+                                 f"{int(g['n_inside'][0])}, enclosed {bool(g['enclosed'][0])}, near_closed {bool(g['near_closed'][0])})")
+
+
+sources = []
+for src in args_cli.src_dirs:
+    sources += sorted(glob.glob(os.path.join(src, "episode_*.npz")))
+print(f"[RERENDER] {len(sources)} source episodes from {len(args_cli.src_dirs)} folders", flush=True)
+
+n_done, n_ok, n_fail, n_skip, t0 = 0, 0, 0, 0, time.time()
+failed = []
+for path in sources:
+    out = os.path.join(args_cli.out_dir, os.path.basename(os.path.dirname(path)), os.path.basename(path))
+    if os.path.exists(out):
+        n_skip += 1
+        continue
+    if args_cli.max_episodes and n_done >= args_cli.max_episodes:
+        break
+    d = np.load(path)
+    meta = {k: d[k] for k in d.files if k not in ("wrist", "scene", "state", "action", "joint_targets", "fps")}
+    # one retry: a black frame or a contact that went differently can pass the second time
+    for attempt in range(2):
+        buf, success, max_dev, why = replay(d)
+        wrist, scene = np.stack(buf["wrist"]), np.stack(buf["scene"])
+        black = (wrist.mean(axis=(1, 2, 3)) < BLACK_MEAN).any() or (scene.mean(axis=(1, 2, 3)) < BLACK_MEAN).any()
+        if black:
+            why = "black_frame"
+        if success and not black:
+            break
+    n_done += 1
+    rel = os.path.relpath(path, os.path.dirname(os.path.dirname(path)))
+    if success and not black:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        np.savez_compressed(out, wrist=wrist, scene=scene, state=np.stack(buf["state"]), action=np.stack(buf["action"]),
+                            joint_targets=np.stack(buf["joint_targets"]), fps=30, source_file=rel, **meta)
+        n_ok += 1
+    else:
+        n_fail += 1
+        failed.append(f"{rel}:{why}")
+    rate = (time.time() - t0) / n_done
+    print(f"[RERENDER] {rel} {d['target_leaf']}: {'OK' if success and not black else 'FAIL ' + why} | {len(wrist)} frames "
+          f"(recorded {len(d['action'])}) | EE start {start_dev:.2f} cm, max deviation {max_dev:.2f} cm | tries {attempt + 1} | "
+          f"{n_ok} ok / {n_fail} failed / {n_skip} already done | {rate:.0f} s per episode", flush=True)
+
+print(f"[RERENDER] done: {n_ok} saved, {n_fail} failed, {n_skip} skipped (already done) | failed: {failed}", flush=True)
+env.close()
+simulation_app.close()

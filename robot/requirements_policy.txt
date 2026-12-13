@@ -1,0 +1,10 @@
+# Policy server env on the robot PC (same versions as the Windows training env lerobot061, Python 3.12).
+# Install torch FIRST from the PyTorch index that matches the NVIDIA driver (see docs/REAL_ROBOT_SETUP.md step 5),
+# then: pip install -r robot/requirements_policy.txt
+lerobot[smolvla]==0.6.1
+transformers==5.5.4
+accelerate==1.15.0
+safetensors==0.8.0
+numpy==2.2.6
+pillow==12.3.0
+num2words==0.5.14

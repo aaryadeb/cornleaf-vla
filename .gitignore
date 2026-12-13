@@ -1,0 +1,13 @@
+# Large or machine-local: never commit
+outputs/
+*.npz
+*.safetensors
+*.parquet
+*.mp4
+*.log
+*.bak*
+__pycache__/
+*.pyc
+robot/logs/
+.claude/settings.local.json
+checkpoints/
