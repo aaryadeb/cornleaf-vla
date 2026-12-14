@@ -131,6 +131,7 @@ Two kinds of terminals from here on:
    - **Scene camera (Spinel 94 deg)**: rear-left corner of the Jackal, 20 cm behind and 20 cm left of the Jackal
      centre, lens 26 cm above the floor (~3 cm above the top plate), aimed at a point 30 cm in front of the Jackal
      centre, 38 cm to the left, 65 cm above the floor (about 20 deg yaw toward the plant, 36 deg up).
+     Drawing: `docs/scene_camera_mount.png` (top view, side view, and what the camera should see).
 5. **Plant placement** (as in training): stalk 30 cm in front of the Jackal centre (+/- 10 cm) and 38 cm (15 in) to
    its left (+/- 5 cm), any rotation. Leaves the policy reaches: low leaves ~16-37 cm above the arm base, high
    leaves ~42-72 cm (arm base is ~23 cm above the floor).
