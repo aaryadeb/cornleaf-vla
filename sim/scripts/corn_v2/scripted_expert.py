@@ -22,6 +22,10 @@ from isaaclab.app import AppLauncher
 
 parser = argparse.ArgumentParser(description="Scripted expert demos.")
 parser.add_argument("--attempts", type=int, default=10)
+parser.add_argument("--start_joints_deg", type=float, nargs=6, default=None,
+                    help="arm start pose (6 joint angles, deg) instead of the env cfg init_state")
+parser.add_argument("--real_limits", action="store_true",
+                    help="arm joint limits = real Gen3 Lite (Kinova URDF) minus 5 deg, instead of the robot USD")
 parser.add_argument("--record", action="store_true", help="Save successful episodes.")
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--wrist_tilt_deg", type=float, default=None,
@@ -65,7 +69,8 @@ from isaaclab.utils.math import (
     quat_slerp,
     subtract_frame_transforms,
 )
-from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import CornLeafGraspV2EnvCfg, wrist_cam_rot
+from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import (
+    REAL_ARM_LIMITS_DEG_MARGIN5, CornLeafGraspV2EnvCfg, wrist_cam_rot)
 
 OUT_DIR = args_cli.out_dir
 D_PAD = args_cli.d_pad     # m from the EE frame to where the leaf goes between the fingers (fingertips meet at ~0.157)
@@ -95,6 +100,13 @@ env_cfg.episode_length_s = 3600.0           # the script enforces the 20 s limit
 if args_cli.wrist_tilt_deg is not None:
     env_cfg.wrist_camera.offset.rot = wrist_cam_rot(args_cli.wrist_tilt_deg)
 print(f"[EXPERT] wrist camera offset rot {env_cfg.wrist_camera.offset.rot}", flush=True)
+if args_cli.start_joints_deg is not None:
+    for i, v in enumerate(args_cli.start_joints_deg):
+        env_cfg.robot.init_state.joint_pos["kinova_arm_joint_%d" % (i + 1)] = float(np.radians(v))
+    print(f"[EXPERT] arm start joints (deg) {args_cli.start_joints_deg}", flush=True)
+if args_cli.real_limits:
+    env_cfg.arm_joint_limits_deg = REAL_ARM_LIMITS_DEG_MARGIN5
+    print(f"[EXPERT] arm joint limits (deg) {REAL_ARM_LIMITS_DEG_MARGIN5}", flush=True)
 if args_cli.gripper_start is not None:
     # Spawn opening must match too: base joints at (1 - g) * 0.95, fingertips = -0.676 * base (mimic coupling)
     g = args_cli.gripper_start

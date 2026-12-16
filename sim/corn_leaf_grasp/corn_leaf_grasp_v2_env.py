@@ -62,6 +62,13 @@ class CornLeafGraspV2Env(DirectRLEnv):
         # Differential IK controller (works in world frame here)
         self._ik = DifferentialIKController(self.cfg.ik, num_envs=self.num_envs, device=self.device)
 
+        # Optional real arm joint limits (cfg arm_joint_limits_deg); the IK targets are clamped to the soft limits,
+        # which Isaac Lab recomputes from these
+        if self.cfg.arm_joint_limits_deg is not None:
+            lim = torch.deg2rad(torch.tensor(self.cfg.arm_joint_limits_deg, device=self.device))
+            limits = torch.stack([-lim, lim], dim=-1).repeat(self.num_envs, 1, 1)
+            self.robot.write_joint_position_limit_to_sim(limits, joint_ids=self._arm_joint_ids)
+
         # Gripper: finger targets for open (0) and closed (1)
         self._gripper_open = torch.tensor(self.cfg.gripper_open, device=self.device)
         self._gripper_closed = torch.tensor(self.cfg.gripper_closed, device=self.device)

@@ -38,6 +38,10 @@ WRIST_CAM_TILT_DEG = 12.0
 
 ASSET_DIR = "C:/Users/deb8/Documents/isaac_sim_io4ag/isaac_sim_assets"
 
+# Real Gen3 Lite joint limits (Kinova URDF, ros_kortex gen3_lite_macro.xacro), deg, +/- per joint 1..6
+REAL_ARM_LIMITS_DEG = (153.55, 149.54, 149.54, 148.97, 144.96, 148.97)
+REAL_ARM_LIMITS_DEG_MARGIN5 = tuple(v - 5.0 for v in REAL_ARM_LIMITS_DEG)
+
 
 @configclass
 class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
@@ -146,6 +150,9 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
     # half open, same expert success; fully open (10.2 cm) disturbed the leaves more and lost most Leaf_004 grasps.
     # Must match the finger joint_pos in the robot init_state above.
     gripper_start: float = 0.25
+    # Arm joint limits (deg, +/- per joint 1..6) written into the sim at startup; None = the robot USD's limits.
+    # The USD gives J2/J3 J1's +/-154.1 deg (real: 149.54); see REAL_ARM_LIMITS_DEG above.
+    arm_joint_limits_deg: tuple | None = None
     # Virtual linkage between the fingers (the real gripper has one motor driving both): while closing, neither
     # finger's target may run more than this far (0..1 of the full stroke) ahead of the less-closed finger. A finger
     # blocked by the leaf then holds the other back, and pushes the leaf to the centre until both pinch it.
