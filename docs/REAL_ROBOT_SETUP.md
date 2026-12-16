@@ -159,6 +159,11 @@ Every training episode started from one arm pose (`robot/calib_poses.json`, `sim
    new sim data or a test of how the policy copes with a nearby start).
 3. Check: final joint error < 0.5 deg, gripper reading ~0.25 (75 % open), and the wrist camera view looks like
    `robot/reference_frames/sim_wrist_*_start.png` (plant in view the same way).
+4. Other poses: `python3 robot/move_to_start.py --joints_deg J1 J2 J3 J4 J5 J6` (deg). It refuses a target past a
+   real joint limit (Kinova URDF values) and warns within 5 deg. Confirmed 2026-12-15: the old start pose is 4.4 deg
+   past the real J3 limit. New candidate start pose #39 (picture `docs/start_pose_39.png`, needs a retrained policy):
+   `python3 robot/move_to_start.py --joints_deg -51.88 -108.57 -110.3 56.36 -88.51 3.15`
+   Near the old folded pose (for the twist test): `--joints_deg -20 -135 -145 20 -80 20`.
 
 ## Step 9 (robot PC): velocity command test (no policy)
 `python3 robot/twist_test.py`: 3 cm up, back down, 10 deg turn about the vertical, back. Each move must go the

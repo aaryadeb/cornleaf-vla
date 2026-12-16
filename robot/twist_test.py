@@ -51,8 +51,8 @@ def go(target_p, target_q, seconds=5.0):
 
 p0, q0, _ = kr.tool_pose()
 print("start tool pose:", np.round(p0, 4), np.round(q0, 4))
-# Gen3 Lite joint limits (deg, Kinova spec). Near a limit Kortex slows or refuses Cartesian moves.
-REAL_LIMITS_DEG = [154.1, 150.1, 150.1, 148.98, 144.97, 148.98]
+# Gen3 Lite joint limits (deg, Kinova URDF gen3_lite_macro.xacro). Near a limit Kortex slows or refuses Cartesian moves.
+REAL_LIMITS_DEG = [153.55, 149.54, 149.54, 148.97, 144.96, 148.97]
 joints_deg = np.degrees(kr.arm_joints_rad())
 joints_deg = (joints_deg + 180.0) % 360.0 - 180.0          # Kortex may report 0..360: show -180..180
 print("joint   angle (deg)   margin to real limit (deg)")
