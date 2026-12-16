@@ -13,6 +13,9 @@ from isaaclab.app import AppLauncher
 parser = argparse.ArgumentParser(description="Open-loop replay check.")
 parser.add_argument("--replay", required=True)
 parser.add_argument("--max_episodes", type=int, default=0, help="replay only the first N episodes (0 = all)")
+parser.add_argument("--start_joints_deg", type=float, nargs=6, default=None,
+                    help="arm start pose (6 joint angles, deg) the demos were recorded from, if not the env cfg default")
+parser.add_argument("--real_limits", action="store_true", help="real Gen3 Lite joint limits minus 5 deg, as recorded")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 args_cli.enable_cameras = True
@@ -26,7 +29,8 @@ import numpy as np
 import torch
 
 import isaaclab_tasks  # noqa: F401  (registers the corn envs)
-from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import CornLeafGraspV2EnvCfg
+from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import (
+    REAL_ARM_LIMITS_DEG_MARGIN5, CornLeafGraspV2EnvCfg)
 
 PASS_CM = 1.0
 
@@ -35,6 +39,11 @@ env_cfg = CornLeafGraspV2EnvCfg()
 env_cfg.scene.num_envs = 1
 env_cfg.episode_length_s = 3600.0           # no time-outs during replay
 env_cfg.success_terminates = False          # demos may hold frames past success (rerender --post_hold): no reset mid-replay
+if args_cli.start_joints_deg is not None:
+    for i, v in enumerate(args_cli.start_joints_deg):
+        env_cfg.robot.init_state.joint_pos["kinova_arm_joint_%d" % (i + 1)] = float(np.radians(v))
+if args_cli.real_limits:
+    env_cfg.arm_joint_limits_deg = REAL_ARM_LIMITS_DEG_MARGIN5
 env = gym.make("Isaac-CornLeafGrasp-v2", cfg=env_cfg)
 raw_env = env.unwrapped
 dev = raw_env.device

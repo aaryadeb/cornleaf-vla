@@ -33,6 +33,16 @@ parser.add_argument("--max_saved", type=int, default=0, help="stop after saving 
 parser.add_argument("--max_tries", type=int, default=4, help="teleop demos to probe per plant pose")
 parser.add_argument("--max_per_instruction", type=int, default=0,
                     help="skip plant poses whose instruction already has this many saved episodes (0 = no cap)")
+parser.add_argument("--start_joints_deg", type=float, nargs=6, default=None,
+                    help="arm start pose (6 joint angles, deg) instead of the env cfg init_state")
+parser.add_argument("--real_limits", action="store_true",
+                    help="clamp the arm joints to the real Gen3 Lite limits minus 5 deg (REAL_ARM_LIMITS_DEG_MARGIN5)")
+parser.add_argument("--post_hold", type=int, default=0,
+                    help="after the success check fires, keep recording this many frames holding that step's action; "
+                         "kept only if the grasp still holds at the end")
+parser.add_argument("--own_pose", action="store_true",
+                    help="one episode per source demo, at the source's own plant pose, instruction and target leaf "
+                         "(no shift): rebuilds the raw teleop demos with a new approach from the start pose")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 args_cli.enable_cameras = True
@@ -50,7 +60,8 @@ import torch
 
 import isaaclab_tasks  # noqa: F401  (registers the corn envs)
 from isaaclab.utils.math import combine_frame_transforms, quat_error_magnitude, quat_slerp, subtract_frame_transforms
-from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import CornLeafGraspV2EnvCfg
+from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import (
+    REAL_ARM_LIMITS_DEG_MARGIN5, CornLeafGraspV2EnvCfg)
 
 SEG_DIST = 0.08           # m, the grasp segment starts where the EE was last this far from the final close pose
 SHIFT = 0.005             # m, random shift of the whole grasp segment (each axis, plant frame)
@@ -63,6 +74,7 @@ START_DRIFT = 0.005       # m; reset again if holding the start pose moves the E
 REACH_TOL = 0.03          # m   } probe: the first segment pose counts as reached within these
 REACH_TOL_DEG = 15.0      # deg }
 BLACK_MEAN = 5.0
+LOW_LEAVES = ("Leaf_003", "Leaf_004", "Leaf_102")   # as scripted_expert.py: "lowest" must target one of these
 
 torch.manual_seed(args_cli.seed)
 rng = np.random.default_rng(args_cli.seed)
@@ -70,10 +82,19 @@ rng = np.random.default_rng(args_cli.seed)
 env_cfg = CornLeafGraspV2EnvCfg()
 env_cfg.scene.num_envs = 1
 env_cfg.episode_length_s = 3600.0           # the script enforces the 20 s limit itself
+if args_cli.start_joints_deg is not None:
+    for i, v in enumerate(args_cli.start_joints_deg):
+        env_cfg.robot.init_state.joint_pos["kinova_arm_joint_%d" % (i + 1)] = float(np.radians(v))
+    print(f"[TRANSFORM] arm start joints (deg) {args_cli.start_joints_deg}", flush=True)
+if args_cli.real_limits:
+    env_cfg.arm_joint_limits_deg = REAL_ARM_LIMITS_DEG_MARGIN5
+    print(f"[TRANSFORM] arm joint limits (deg) {REAL_ARM_LIMITS_DEG_MARGIN5}", flush=True)
+print(f"[TRANSFORM] wrist camera offset rot {env_cfg.wrist_camera.offset.rot}", flush=True)
 env = gym.make("Isaac-CornLeafGrasp-v2", cfg=env_cfg)
 raw_env = env.unwrapped
 dev = raw_env.device
 G_OPEN = raw_env.cfg.gripper_start
+leaf_index = {name: i for i, name in enumerate(raw_env.LEAF_NAMES)}
 
 
 def plant_pose_b(pos_local, quat_w):
@@ -86,6 +107,7 @@ def plant_pose_b(pos_local, quat_w):
 
 # ── load the teleop demos: grasp segment of each, in the plant frame ─────────
 demos = {}    # leaf name -> list of (source file, segment actions (S, 8) with poses in the plant frame)
+own = []      # --own_pose: (source file, segment, source npz) in source order
 for path in sorted(p for d in args_cli.src_dir for p in glob.glob(os.path.join(d, "episode_*.npz"))):
     ep = np.load(path)
     a = ep["action"].astype(np.float32)
@@ -105,6 +127,7 @@ for path in sorted(p for d in args_cli.src_dir for p in glob.glob(os.path.join(d
     seg_p = torch.cat([pos_p, quat_p, seg[:, 7:8]], dim=1)
     leaf = str(ep["target_leaf"])
     demos.setdefault(leaf, []).append((os.path.basename(os.path.dirname(path)) + "/" + os.path.basename(path), seg_p))
+    own.append((demos[leaf][-1][0], seg_p, ep))
     print(f"[TRANSFORM] {os.path.basename(path)} {leaf}: segment frames {s}..{len(a) - 1} ({n / 30:.1f} s), close at {close}")
 print(f"[TRANSFORM] demos per leaf: { {k: len(v) for k, v in demos.items()} }")
 uses = {}     # source file -> times used in a saved episode (least used is tried first)
@@ -124,12 +147,36 @@ def reset_episode():
     return obs["policy"][0, 7:14].clone()
 
 
+def own_pose_reset(d):
+    """--own_pose: reset, then put the plant at the source demo's pose with its instruction and target leaf.
+    Returns the start EE pose, or None if the plant pushes the arm at this pose."""
+    global obs
+    obs, _ = env.reset()
+    raw_env.instructions[0] = str(d["instruction"])
+    pose = torch.tensor(np.concatenate([d["plant_pos"], d["plant_quat"]]), dtype=torch.float32, device=dev).unsqueeze(0)
+    pose[:, 0:3] += raw_env.scene.env_origins[0]
+    raw_env.corn_plant.write_root_pose_to_sim(pose)
+    raw_env.corn_plant.write_root_velocity_to_sim(torch.zeros(1, 6, device=dev))
+    q0 = raw_env.corn_plant.data.default_joint_pos
+    raw_env.corn_plant.write_joint_state_to_sim(q0, torch.zeros_like(q0))
+    raw_env.set_target_leaf(0, leaf_index[str(d["target_leaf"])])
+    start = obs["policy"][0, 7:14].clone()
+    hold = torch.cat([start, torch.tensor([G_OPEN], device=dev)]).unsqueeze(0)
+    for _ in range(10):
+        obs, _, _, _, _ = env.step(hold)
+    if torch.norm(obs["policy"][0, 7:10] - start[0:3]).item() >= START_DRIFT:
+        return None
+    return obs["policy"][0, 7:14].clone()
+
+
 def make_plan(start, seg_p):
     """Full action list (T, 8), arm base frame: approach from start, then the segment at the current plant pose."""
     p_pos, p_quat = plant_pose_b(raw_env.corn_plant.data.root_pos_w[0] - raw_env.scene.env_origins[0],
                                  raw_env.corn_plant.data.root_quat_w[0])
     n = len(seg_p)
     shift = torch.tensor(rng.uniform(-SHIFT, SHIFT, 3), dtype=torch.float32, device=dev)
+    if args_cli.own_pose:
+        shift[:] = 0.0
     pos_b, quat_b = combine_frame_transforms(p_pos.repeat(n, 1), p_quat.repeat(n, 1), seg_p[:, 0:3] + shift, seg_p[:, 3:7])
     seg_b = torch.cat([pos_b, quat_b, seg_p[:, 7:8]], dim=1)
     # Approach: cosine-eased straight line + slerp to the first segment pose
@@ -214,26 +261,42 @@ def save_episode(buf, meta):
 
 
 n_saved, n_success, fails, per_target, saved_per_instruction = 0, 0, {}, {}, {}
-for attempt in range(args_cli.attempts):
-    start = reset_episode()
-    instruction = raw_env.instructions[0]
-    if args_cli.max_per_instruction and saved_per_instruction.get(instruction, 0) >= args_cli.max_per_instruction:
-        continue                    # this instruction is full: wait for a reset with the other one
-    cands = raw_env.target_candidates(0)
-    if not cands:
-        fails["no_candidate"] = fails.get("no_candidate", 0) + 1
-        print(f"[TRANSFORM] attempt {attempt}: '{instruction}' no candidate leaf")
-        continue
-    k = cands[0]
-    leaf = raw_env.LEAF_NAMES[k]
-    raw_env.set_target_leaf(0, k)
-    if leaf not in demos:
-        fails["no_demo_for_leaf"] = fails.get("no_demo_for_leaf", 0) + 1
-        print(f"[TRANSFORM] attempt {attempt}: '{instruction}' target {leaf}: no teleop demo of this leaf")
-        continue
+n_attempts = len(own) if args_cli.own_pose else args_cli.attempts
+for attempt in range(n_attempts):
+    if args_cli.own_pose:
+        name, seg_p, src = own[attempt]
+        start = own_pose_reset(src)
+        instruction = raw_env.instructions[0]
+        leaf = str(src["target_leaf"])
+        if start is None:
+            fails["start_hit"] = fails.get("start_hit", 0) + 1
+            print(f"[TRANSFORM] attempt {attempt}: {name} plant pushes the arm at the start pose, skipped")
+            continue
+        order = [(name, seg_p)]
+    else:
+        start = reset_episode()
+        instruction = raw_env.instructions[0]
+        if args_cli.max_per_instruction and saved_per_instruction.get(instruction, 0) >= args_cli.max_per_instruction:
+            continue                    # this instruction is full: wait for a reset with the other one
+        cands = raw_env.target_candidates(0)
+        if not cands:
+            fails["no_candidate"] = fails.get("no_candidate", 0) + 1
+            print(f"[TRANSFORM] attempt {attempt}: '{instruction}' no candidate leaf")
+            continue
+        k = cands[0]
+        leaf = raw_env.LEAF_NAMES[k]
+        raw_env.set_target_leaf(0, k)
+        if leaf not in demos:
+            fails["no_demo_for_leaf"] = fails.get("no_demo_for_leaf", 0) + 1
+            print(f"[TRANSFORM] attempt {attempt}: '{instruction}' target {leaf}: no teleop demo of this leaf")
+            continue
 
-    # Probe this leaf's demos, least used first (random among equals)
-    order = sorted(demos[leaf], key=lambda d: (uses.get(d[0], 0), rng.random()))[:args_cli.max_tries]
+        # Probe this leaf's demos, least used first (random among equals)
+        order = sorted(demos[leaf], key=lambda d: (uses.get(d[0], 0), rng.random()))[:args_cli.max_tries]
+    if (leaf in LOW_LEAVES) != ("lowest" in instruction):   # label would contradict the images (as scripted_expert)
+        fails["wrong_tier"] = fails.get("wrong_tier", 0) + 1
+        print(f"[TRANSFORM] attempt {attempt}: '{instruction}' wrong_tier | target {leaf} is in the other height group")
+        continue
     state0 = save_state()
     chosen, tried = None, []
     for name, seg_p in order:
@@ -268,10 +331,15 @@ for attempt in range(args_cli.attempts):
     plan[0:n1, 0:3] += (start_live[0:3] - start[0:3]) * torch.linspace(1.0, 0.0, n1, device=dev).unsqueeze(1)
 
     buf = {"wrist": [], "scene": [], "state": [], "action": [], "joint_targets": []}
-    success, blowup = False, False
-    for step in range(min(len(plan) + HOLD_MAX, MAX_STEPS)):
-        action = plan[min(step, len(plan) - 1)].clone().unsqueeze(0)
-        action[0, 0:3] += torch.tensor(rng.normal(0.0, STEP_NOISE, 3), dtype=torch.float32, device=dev)
+    success, blowup, hold_lost, t_success = False, False, False, None
+    if args_cli.post_hold:
+        raw_env.cfg.success_terminates = False    # keep the episode running past success (probes need True)
+    for step in range(min(len(plan) + HOLD_MAX, MAX_STEPS) + args_cli.post_hold):
+        if t_success is not None:
+            action = held_action                  # held frames: the action of the success step
+        else:
+            action = plan[min(step, len(plan) - 1)].clone().unsqueeze(0)
+            action[0, 0:3] += torch.tensor(rng.normal(0.0, STEP_NOISE, 3), dtype=torch.float32, device=dev)
         if args_cli.record:
             buf["wrist"].append(raw_env.wrist_camera.data.output["rgb"][0, :, :, :3].cpu().numpy())
             buf["scene"].append(raw_env.scene_camera.data.output["rgb"][0, :, :, :3].cpu().numpy())
@@ -286,6 +354,17 @@ for attempt in range(args_cli.attempts):
         if truncated.any():
             blowup = True
             break
+        if args_cli.post_hold:
+            g = raw_env.grasp_info
+            if t_success is None and bool(g["success"][0]):
+                t_success, held_action = step, action.clone()
+            if t_success is not None and step - t_success >= args_cli.post_hold:
+                success = int(g["hold_steps"][0]) >= raw_env.cfg.success_hold_steps + args_cli.post_hold
+                hold_lost = not success
+                break
+            if t_success is None and step >= min(len(plan) + HOLD_MAX, MAX_STEPS) - 1:
+                break                             # same give-up point as without --post_hold
+    raw_env.cfg.success_terminates = True
 
     g = raw_env.grasp_info
     if success:
@@ -301,7 +380,7 @@ for attempt in range(args_cli.attempts):
             if args_cli.max_saved and n_saved >= args_cli.max_saved:
                 break
     else:
-        reason = "physics_blowup" if blowup else "recorded_run_failed"
+        reason = "physics_blowup" if blowup else ("lost_during_hold" if hold_lost else "recorded_run_failed")
         fails[reason] = fails.get(reason, 0) + 1
         print(f"[TRANSFORM] attempt {attempt}: {leaf} from {name} fail ({reason}, probed ok) | closure "
               f"{g['closure'][0].item():.2f} | leaf points between fingers {int(g['n_inside'][0])}")

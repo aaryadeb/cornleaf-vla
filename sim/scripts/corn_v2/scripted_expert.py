@@ -28,6 +28,9 @@ parser.add_argument("--real_limits", action="store_true",
                     help="arm joint limits = real Gen3 Lite (Kinova URDF) minus 5 deg, instead of the robot USD")
 parser.add_argument("--record", action="store_true", help="Save successful episodes.")
 parser.add_argument("--seed", type=int, default=0)
+parser.add_argument("--post_hold", type=int, default=0,
+                    help="recording: after the success check fires, keep recording this many frames holding that step's "
+                         "action; kept only if the grasp still holds at the end (as rerender_demos.py --post_hold)")
 parser.add_argument("--wrist_tilt_deg", type=float, default=None,
                     help="wrist camera tilt toward the fingers (default: the env cfg's, 12 since 2026-12-11; use 0 for checkpoints trained on older data)")
 parser.add_argument("--max_saved", type=int, default=0, help="stop after saving this many episodes (0 = no limit)")
@@ -402,11 +405,16 @@ for attempt in range(args_cli.attempts):
     leaf_at_close = None
     blowup = False
     closed_steps = 0                              # policy: consecutive steps with the gripper commanded closed
+    t_success, hold_lost = None, False            # --post_hold: step at which the success check first fired
+    if args_cli.post_hold:
+        raw_env.cfg.success_terminates = False    # keep the episode running past success (probes above need True)
     if policy_conn is not None:
         policy_conn.send("reset")                 # clear the policy's action queue
         print(f"[EVAL] attempt {attempt}: policy {policy_conn.recv()}")
     for step in range(MAX_STEPS):
-        if policy_conn is not None:
+        if t_success is not None:
+            action = held_action                  # held frames: the action of the success step
+        elif policy_conn is not None:
             action = policy_action(obs)
         else:
             action = command(step, start, pre, grasp, quat, n1, n2, n3, noise=True)
@@ -429,12 +437,22 @@ for attempt in range(args_cli.attempts):
         if truncated.any():                   # physics blew up (the env printed what went bad) and reset itself
             blowup = True
             break
+        if args_cli.post_hold:
+            if t_success is None and bool(g["success"][0]):
+                t_success, held_action = step, action.clone()
+            if t_success is not None:
+                if step - t_success >= args_cli.post_hold:
+                    success = int(g["hold_steps"][0]) >= raw_env.cfg.success_hold_steps + args_cli.post_hold
+                    hold_lost = not success
+                    break
+                continue                      # no give-up while holding
         if policy_conn is None and step > n1 + n2 + n3 + 90:   # expert closed for 3 s without success: give up
             break
         if policy_conn is not None:           # policy: same give-up after 3 s of commanded close (demos never reopen)
             closed_steps = closed_steps + 1 if action[0, 7].item() > 0.5 else 0
             if closed_steps > 90:
                 break
+    raw_env.cfg.success_terminates = True
 
     if success:
         n_success += 1
@@ -455,6 +473,8 @@ for attempt in range(args_cli.attempts):
         ee = obs["policy"][0, 7:10]
         if blowup:
             reason = "physics_blowup"
+        elif hold_lost:
+            reason = "lost_during_hold"
         elif not g["enclosed"][0]:
             # leaf not between the fingers at the end: never was (pose not reached / wrong point) or slipped out
             reason = "leaf_slipped_out" if max_inside >= raw_env.cfg.enclosed_min_points else "leaf_never_between_fingers"
