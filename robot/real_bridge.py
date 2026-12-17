@@ -50,6 +50,10 @@ parser.add_argument("--wrist_rot180", action="store_true",
 parser.add_argument("--port", type=int, default=5600, help="policy_server.py port (localhost)")
 parser.add_argument("--hz", type=float, default=30.0)
 parser.add_argument("--episode_s", type=float, default=20.0)
+parser.add_argument("--stop_after_close", type=float, default=0.0,
+                    help="s: end the run once the gripper has stayed closed this long without reopening (0 = off)")
+parser.add_argument("--still_stop_s", type=float, default=0.0,
+                    help="s: end the run if the EE moved less than 1 cm over this long (0 = off)")
 parser.add_argument("--gain", type=float, default=3.0, help="1/s: velocity = gain x pose error")
 parser.add_argument("--max_lin", type=float, default=0.05, help="m/s speed limit (start slow; sim demos: median 0.05, p95 0.18 m/s)")
 parser.add_argument("--max_ang_deg", type=float, default=30.0, help="deg/s rotation speed limit")
@@ -152,6 +156,8 @@ rate = rospy.Rate(args.hz)
 step = 0
 reason = "time limit"
 n_reach_capped = 0
+t_close_start = None                             # start of the current closed spell (for --stop_after_close)
+ee_hist = []                                     # (t, EE position) for --still_stop_s
 try:
     while not rospy.is_shutdown() and time.time() - t_start < args.episode_s:
         if SHARED["error"]:
@@ -198,6 +204,24 @@ try:
         if g != gripper_sent:
             print("[BRIDGE] t %.2f s: gripper -> %.2f" % (time.time() - t_start, g))
             gripper_sent = g
+
+        # Optional stop rules: some time after the first close, or when the arm has stopped moving
+        now = time.time() - t_start
+        if g == 1.0 and t_close_start is None:
+            t_close_start = now
+        if g != 1.0:                             # reopened: start counting again at the next close
+            t_close_start = None
+        if args.stop_after_close > 0 and t_close_start is not None and now - t_close_start >= args.stop_after_close:
+            reason = "gripper held closed %.1f s (closed at %.1f s)" % (args.stop_after_close, t_close_start)
+            break
+        if args.still_stop_s > 0:
+            ee_hist.append((now, kp.copy()))
+            while ee_hist[0][0] < now - args.still_stop_s:
+                ee_hist.pop(0)
+            span = np.ptp(np.array([p for _, p in ee_hist]), axis=0)
+            if now > args.still_stop_s + 2.0 and np.linalg.norm(span) < 0.01:
+                reason = "EE moved < 1 cm in the last %.0f s" % args.still_stop_s
+                break
 
         for k, v in (("t", time.time() - t_start), ("target_kortex_pos", kt_p), ("lin", lin), ("ang", ang)):
             clog[k].append(v)
