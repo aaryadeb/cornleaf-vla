@@ -109,6 +109,26 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
 - Offline end-to-end test done on Windows 2026-12-13 (fake ROS replaying a sim demo, real run 6 server): policy
   actions within 0.7 cm of the demo, close at the same step; control loop 33.3 ms steady, chunk inference ~150 ms on
   the RTX 4000 Ada every 15 steps (policy runs ~25 % slower than real time).
+- **This robot PC (checked 2026-12-13):** Ubuntu 20.04.6, ROS noetic (foxy also installed), RTX 4060 8 GB, driver
+  555.42 (CUDA 12.5) -> torch 2.11 from the **cu126** index (cu128 needs a newer driver), 15 GB RAM. Repo
+  `~/cornleaf-vla`, Miniconda `~/miniconda3` (base not auto-activated), env `lerobot061` (GPU check passed), kortex
+  workspace `~/catkin_ws` (`~/agbot_control_ws` is the navigation stack). Root disk is nearly full (22 GB free after
+  moving 4 bags to the MSRAL2 HDD, `AgBot bags`): watch it. ROS sets `PYTHONPATH`: in the policy server terminal run
+  `unset PYTHONPATH` before `conda activate lerobot061`. External drives must be mounted without sudo (Files app),
+  or they mount as root and are unreadable. Steps 3-5 done 2026-12-13 (server: `smolvla loaded`, ~1 GB GPU idle).
+- **Arm did not move under twists = the arm's "Base Protection Zone" (found 2026-12-16,
+  `docs/ROBOT_SESSION_2026-12-16_twist.md`):** while enabled, Kortex silently executes zero Cartesian velocity (twist
+  and Cartesian pose moves; joint moves are unaffected). Zone off: twist moved the arm exactly as commanded. Zone
+  re-enabled after that test, then turned OFF by Aarya for the twist tests and left off (toggle:
+  `python3 robot/base_zone.py on|off|show`; long-term choice is Aarya's). With it off, step 9 `twist_test.py` PASSES from a
+  normal pose and from `real_start_pose.json` (one unexplained 4.8 cm miss on "3 cm up" that did not repeat). **Connect the arm by USB, not Wi-Fi**
+  (2026-12-16): over Wi-Fi (192.168.0.222) `base_feedback` had gaps up to 3 s (7 gaps > 100 ms in 30 s), which stopped
+  the first executed run at 7.5 s (`stale input: feedback`); `joint_states` stays 40 Hz even then (the driver
+  republishes), so only the feedback check catches it. USB: the arm's RNDIS `usb0` ("Pico Robotic Arm") is
+  auto-added to the Clearpath bridge `br0` (192.168.1.1/24), so the arm is simply `192.168.1.10` via `br0`, no
+  sudo, no extra address/route (adding them breaks it). Driver `ip_address:=192.168.1.10`: 40 Hz, worst gap 30 ms.
+- **Robot PC: resume here** with "State at the end of the session / resume here" in
+  `docs/ROBOT_SESSION_2026-12-16_twist.md` (next = move back to the start pose, then executed trial 2).
 
 ## Results and plan files
 - **`C:/Claude Code/RESULTS.md`**: every ACT and SmolVLA run with dataset, hyperparameters, LRs, loss and eval results. Add each new run there (one row) when its evals finish.

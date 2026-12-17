@@ -112,11 +112,12 @@ def image_rgb(name):
 
 def send_twist(io, lin, ang_rad):
     """Cartesian velocity in the BASE frame: lin in m/s, ang in rad/s.
-    Kortex's Twist angular unit: ASSUMED degrees per second (Kortex API docs); check with a slow test (step 9)."""
+    The ROS driver converts the angular part from rad/s to deg/s itself (kortex_subscribers.cpp new_twist_cb,
+    checked 2026-12-13), so it is sent in rad/s here. Converting here too made rotations 57x too fast."""
     cmd = TwistCommand()
     cmd.reference_frame = CartesianReferenceFrame.CARTESIAN_REFERENCE_FRAME_BASE
     cmd.duration = 0
-    ang = np.degrees(ang_rad)
+    ang = np.asarray(ang_rad, dtype=np.float64)
     cmd.twist.linear_x, cmd.twist.linear_y, cmd.twist.linear_z = [float(v) for v in lin]
     cmd.twist.angular_x, cmd.twist.angular_y, cmd.twist.angular_z = [float(v) for v in ang]
     io["twist"].publish(cmd)

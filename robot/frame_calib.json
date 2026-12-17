@@ -1,0 +1,18 @@
+{
+ "note": "Kortex tool frame -> sim EE frame (kinova_arm_end_effector_link). sim_EE = kortex_tool * offset. From kortex_fk_check.py (Kortex FK of the calib_poses.json joint angles vs their sim EE poses).",
+ "tool_to_sim_ee_pos_m": [
+  0.0,
+  1e-05,
+  -0.13001
+ ],
+ "tool_to_sim_ee_quat_wxyz": [
+  0.707106,
+  -2.3e-05,
+  2.6e-05,
+  -0.707108
+ ],
+ "worst_spread_cm": 0.003,
+ "worst_spread_deg": 0.02,
+ "pass": true,
+ "poses_file": "calib_poses.json"
+}

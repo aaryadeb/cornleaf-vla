@@ -43,6 +43,10 @@ parser.add_argument("--execute", action="store_true", help="really move the arm 
 parser.add_argument("--robot_name", default="my_gen3_lite")
 parser.add_argument("--wrist_topic", default="/camera/color/image_raw", help="D435 colour, 640x480")
 parser.add_argument("--scene_topic", default="/scene_cam/image_raw", help="Spinel plate camera, 640x480")
+parser.add_argument("--scene_image", default="",
+                    help="no Spinel: send this fixed image as the scene camera (dry-run testing only; resized to 640x480)")
+parser.add_argument("--wrist_rot180", action="store_true",
+                    help="D435 mounted upside down on the front side plate: rotate its image 180 deg (2026-12-13 mount)")
 parser.add_argument("--port", type=int, default=5600, help="policy_server.py port (localhost)")
 parser.add_argument("--hz", type=float, default=30.0)
 parser.add_argument("--episode_s", type=float, default=20.0)
@@ -62,8 +66,13 @@ INV_P, INV_Q = pose_inv(OFF_P, OFF_Q)
 start_pose = [p for p in json.load(open(os.path.join(HERE, "calib_poses.json")))["poses"] if p["name"] == "sim_start_pose"][0]
 
 rospy.init_node("cornleaf_policy_bridge", anonymous=True)
-io = kr.start(args.robot_name, args.wrist_topic, args.scene_topic)
-kr.wait_for(["joints", "feedback", "wrist", "scene"])
+STATIC_SCENE = None
+if args.scene_image:                     # stand-in scene image instead of the Spinel camera
+    from PIL import Image as PILImage
+    STATIC_SCENE = np.array(PILImage.open(args.scene_image).convert("RGB").resize((640, 480), PILImage.BILINEAR))
+    print("[BRIDGE] NO SCENE CAMERA: sending the fixed image %s" % args.scene_image)
+io = kr.start(args.robot_name, args.wrist_topic, None if args.scene_image else args.scene_topic)
+kr.wait_for(["joints", "feedback", "wrist"] + ([] if args.scene_image else ["scene"]))
 
 
 def sim_state():
@@ -107,7 +116,10 @@ def policy_loop():
     try:
         while SHARED["running"]:
             s, _, _ = sim_state()
-            wrist, scene = kr.image_rgb("wrist"), kr.image_rgb("scene")
+            wrist = kr.image_rgb("wrist")
+            scene = STATIC_SCENE if STATIC_SCENE is not None else kr.image_rgb("scene")
+            if args.wrist_rot180:                # upside-down mount: 180 deg turn = flip rows and columns
+                wrist = np.ascontiguousarray(wrist[::-1, ::-1])
             if wrist.shape != (480, 640, 3) or scene.shape != (480, 640, 3):
                 raise RuntimeError("camera size %s / %s, want 640x480" % (wrist.shape, scene.shape))
             t0 = time.time()
@@ -142,7 +154,8 @@ try:
             reason = "policy thread: " + SHARED["error"]
             break
         # Stale inputs = something is wrong: stop
-        stale = [n for n, lim in (("joints", 0.1), ("feedback", 0.1), ("wrist", 0.2), ("scene", 0.2)) if kr.age(n) > lim]
+        inputs = (("joints", 0.1), ("feedback", 0.1), ("wrist", 0.2)) + (() if args.scene_image else (("scene", 0.2),))
+        stale = [n for n, lim in inputs if kr.age(n) > lim]
         if stale:
             reason = "stale input: %s" % stale
             break
@@ -195,7 +208,10 @@ finally:
           % (reason, step, len(plog["t"]), time.time() - t_start))
     worker.join(timeout=2.0)
 
-label = input("Outcome? s = success (held 1 s, no stalk contact), f = fail, x = do not label > ").strip().lower()
+try:
+    label = input("Outcome? s = success (held 1 s, no stalk contact), f = fail, x = do not label > ").strip().lower()
+except EOFError:                         # no keyboard attached: leave it unlabelled
+    label = "x"
 os.makedirs(args.log_dir, exist_ok=True)
 name = time.strftime("%Y%m%d_%H%M%S") + "_%s_%s.npz" % (args.instruction, "exec" if args.execute else "dry")
 np.savez_compressed(os.path.join(args.log_dir, name),

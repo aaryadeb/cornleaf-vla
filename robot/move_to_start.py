@@ -25,6 +25,8 @@ parser.add_argument("--robot_name", default="my_gen3_lite")
 parser.add_argument("--yes", action="store_true", help="do not ask for Enter before moving")
 parser.add_argument("--joints_deg", type=float, nargs=6, default=None,
                     help="go to these 6 joint angles (deg, J1..J6) instead of the old sim start pose in calib_poses.json")
+parser.add_argument("--real_start", action="store_true",
+                    help="use robot/real_start_pose.json (sim start pose is outside the real joint 3 limit)")
 args = parser.parse_args()
 
 # Real Gen3 Lite joint limits (deg), from Kinova's URDF (kortex_description gen3_lite_macro.xacro)
@@ -33,6 +35,9 @@ MARGIN_DEG = 5.0                   # warn when a target joint is closer than thi
 
 if args.joints_deg is not None:
     target = np.radians(np.array(args.joints_deg))
+elif args.real_start:
+    # reachable pose near the sim start (2.2 cm off, same orientation), see the note in the file
+    target = np.array(json.load(open(os.path.join(HERE, "real_start_pose.json")))["joints_rad"])
 else:
     start = [p for p in json.load(open(os.path.join(HERE, "calib_poses.json")))["poses"] if p["name"] == "sim_start_pose"][0]
     target = np.array(start["joints_rad"])

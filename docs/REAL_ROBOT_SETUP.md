@@ -92,6 +92,7 @@ and the bridge is Python 3).
    `~/.cache/huggingface/hub/` and `export HF_HUB_OFFLINE=1` before starting the server.)
 7. Start the server (own terminal, keep it running):
    ```
+   unset PYTHONPATH          # ROS sets it; it would mix ROS's Python 3.8 packages into the conda env
    conda activate lerobot061
    python sim/scripts/corn_v2/policy_server.py --policy_path checkpoints/run6_10k/pretrained_model --port 5600 --resize 512 384
    ```

@@ -1,0 +1,19 @@
+{
+ "note": "Reachable start pose for the real Gen3 Lite (2026-12-13). The sim start pose needs joint 3 at -153.9 deg, outside the real limit (+/-149.5). Found with Kortex FK on the robot: joint 3 near its limit, other joints adjusted so the Kortex tool pose is 2.2 cm from the sim start's, same orientation (0.1 deg). Not yet tested in sim: run 6 never started from here.",
+ "joints_deg": [
+  -17.8,
+  -131.2,
+  -149.3,
+  18.1,
+  -81.1,
+  19.4
+ ],
+ "joints_rad": [
+  -0.31067,
+  -2.28987,
+  -2.60578,
+  0.3159,
+  -1.41546,
+  0.33859
+ ]
+}
