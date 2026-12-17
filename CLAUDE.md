@@ -112,10 +112,14 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
 - **This robot PC (checked 2026-12-13):** Ubuntu 20.04.6, ROS noetic (foxy also installed), RTX 4060 8 GB, driver
   555.42 (CUDA 12.5) -> torch 2.11 from the **cu126** index (cu128 needs a newer driver), 15 GB RAM. Repo
   `~/cornleaf-vla`, Miniconda `~/miniconda3` (base not auto-activated), env `lerobot061` (GPU check passed), kortex
-  workspace `~/catkin_ws` (`~/agbot_control_ws` is the navigation stack). Root disk is nearly full (22 GB free after
-  moving 4 bags to the MSRAL2 HDD, `AgBot bags`): watch it. ROS sets `PYTHONPATH`: in the policy server terminal run
+  workspace `~/catkin_ws` (`~/agbot_control_ws` is the navigation stack). Root disk is nearly full (7.3 GB free on 2026-12-17
+  after 100 real demos, 7.7 GB; keep >= 7 GB free: `swapspace` makes swap files in `/var/lib/swapspace` under memory
+  pressure, ~6 GB at times). ROS sets `PYTHONPATH`: in the policy server terminal run
   `unset PYTHONPATH` before `conda activate lerobot061`. External drives must be mounted without sudo (Files app),
-  or they mount as root and are unreadable. Steps 3-5 done 2026-12-13 (server: `smolvla loaded`, ~1 GB GPU idle).
+  or they mount as root and are unreadable. Over SSH: `usbmount` first mounts every stick at `/media/usb0` inside
+  systemd-udevd's private namespace (invisible, `sync`, owner root) and any new mount reuses those settings, so:
+  `sudo nsenter -t $(pgrep -o systemd-udevd) -m umount /media/usb0`, then
+  `sudo mount -o uid=1000,gid=1000 /dev/sdb1 /mnt`. Steps 3-5 done 2026-12-13 (server: `smolvla loaded`, ~1 GB GPU idle).
 - **Arm did not move under twists = the arm's "Base Protection Zone" (found 2026-12-16,
   `docs/ROBOT_SESSION_2026-12-16_twist.md`):** while enabled, Kortex silently executes zero Cartesian velocity (twist
   and Cartesian pose moves; joint moves are unaffected). Zone off: twist moved the arm exactly as commanded. Zone
@@ -127,8 +131,20 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   republishes), so only the feedback check catches it. USB: the arm's RNDIS `usb0` ("Pico Robotic Arm") is
   auto-added to the Clearpath bridge `br0` (192.168.1.1/24), so the arm is simply `192.168.1.10` via `br0`, no
   sudo, no extra address/route (adding them breaks it). Driver `ip_address:=192.168.1.10`: 40 Hz, worst gap 30 ms.
+- **Real session 2026-12-17 (`docs/ROBOT_SESSION_2026-12-17_spinel_real_demos.md`):** Spinel scene camera mounted at
+  the rear left of the plate (~20 cm left x 16 cm behind the Jackal centre, NOT calibrated; device by-id
+  `usb-5M_WDR_Camera_5M_WDR_Camera_SN20210707-video-index0`, `usb_cam` -> `/scene_cam/image_raw`; fragile USB cable,
+  check the aim against `robot/reference_frames/real_spinel_start39_2026-12-17_whitebg.png`). Run 6 with the real
+  Spinel: 5 executed runs, all f (visual gap remains). **`robot/real_teleop.py`** (SpaceMouse on the robot PC, same
+  P-control as the bridge, start pose #39, wrist tilt 0, always `--wrist_rot180`) recorded **100 real demos** (50
+  lowest / 50 highest; leave out 0005, 0013, 0050 -> 97) in `robot/demos/real_start39/`; handoff for Windows
+  (npz layout, `to_lerobot.py --real` needs) in `docs/REAL_DEMOS_2026-12-17.md`; copied to the Lexar USB with
+  `SHA256SUMS`. D435 IR projector was ON in all 100 (resets to on after a reconnect): keep it on for real tests.
+  `real_bridge.py` new: `--stop_after_close`, `--still_stop_s`. Real joint stalls: Kortex stops all Cartesian motion
+  when a joint reaches its limit (J3 at -150 deg when the gripper is pulled low and close to the robot).
 - **Robot PC: resume here** with "State at the end of the session / resume here" in
-  `docs/ROBOT_SESSION_2026-12-16_twist.md` (next = move back to the start pose, then executed trial 2).
+  `docs/ROBOT_SESSION_2026-12-17_spinel_real_demos.md` (next on Windows: convert + co-train; on the robot PC: secure
+  the Spinel cable, delete demo originals only after Windows confirms the checksums).
 
 ## Results and plan files
 - **`C:/Claude Code/RESULTS.md`**: every ACT and SmolVLA run with dataset, hyperparameters, LRs, loss and eval results. Add each new run there (one row) when its evals finish.
@@ -272,7 +288,10 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   115,621 frames, 1.1 GB (raw npz 30 GB); ~271 highest / 249 lowest; leaves lowest 003 x77 / 004 x118 / 102 x54,
   highest 103 x97 / 005 x74 / 105 x58 / 006 x42. **Contract test PASS, worst 0.13 cm.** Not trained yet; #39 is
   not the env default (evals of a #39 policy need `--real_limits --start_joints_deg ...`).
-- **NEXT (resume here):** help with the real-robot steps (frame check = run `sim_fk_check.py` on the `real_poses.json` Aarya pushes, commit `frame_calib.json`).
+- **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
+  check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
+  (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
+- Older NEXT: help with the real-robot steps (frame check = run `sim_fk_check.py` on the `real_poses.json` Aarya pushes, commit `frame_calib.json`).
 - Older NEXT: report the overnight results (two-stage s2 10k, 50 + 50 poses). Caveats told to Aarya: data AND recipe change at once vs run 6; run 6 / ACT have only ~18-pose evals (50-pose baselines possible later with `--wrist_tilt_deg 0`). Then discuss what to change next for SmolVLA (more training does not help; options: data — hold frames after the close, fingers in the wrist view, more/varied demos; 50-pose evals for close calls). Older: SmolVLA (unfrozen LM, ask Aarya; time at 512x384 unknown). Aarya still to confirm the real D435 colour fx (camera_info K[0] at 640x480) and compare a real wrist frame. Then step 2: re-render the 537 episodes by replay with the new cameras (~4-5 h, overnight), step 3 retrain ACT + SmolVLA (unfrozen LM, ask), step 4 extra highest demos only if needed. Then discuss with Aarya what to change for SmolVLA on highest (ACT 78% vs SmolVLA ~35%): e.g. unfreeze more (train_expert_only false / vision encoder), more data for the upper leaves, or per-instruction balance; ACT is the best policy so far. Older: options for SmolVLA: eval the 10k checkpoint, train longer (30k ~6 h, ask Aarya), or more data for the upper leaves. Done before: the ACT-highest eval; then SmolVLA on `cornleaf_v2_sim_all` (ask Aarya first: > 1 h; ~2,930 steps per epoch at batch 32, 2.5 steps/s -> 5 epochs ~1.7 h, 10 epochs ~3.3 h). Use `lerobot_train_win.py`; SmolVLA eval needs the camera rename map in policy_server.py (check whether the saved preprocessor already renames).
 - **Instruction / target leaf (updated 2026-12-03, with Aarya):** two instructions, picked at random each reset (`INSTRUCTIONS` in the env): "grasp the lowest reachable leaf" / "grasp the highest reachable leaf". Env ranks the leaves passing a rough filter (mid-blade <= `target_reach_max` 0.70 m from the arm base, >= 0.42 m high) by height (`target_candidates`); the scripted expert walks that list and the first leaf with a working probed grasp becomes the target (`set_target_leaf`), so "reachable" = graspable by the arm (Aarya chose this over skipping poses / grasping further out). Future instructions to add: "grasp the discolored / yellowish leaf", "grasp the leaf with spots" (needs leaf appearance randomization). Teleop episodes 0000-0011 carry the old left/right labels.
 - Sky: emissive light-blue sphere (r = 50 m, no shadows) in `_setup_scene`; camera far clip raised to 100 m.
