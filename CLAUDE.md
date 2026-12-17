@@ -119,7 +119,7 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
 - **Arm did not move under twists = the arm's "Base Protection Zone" (found 2026-12-16,
   `docs/ROBOT_SESSION_2026-12-16_twist.md`):** while enabled, Kortex silently executes zero Cartesian velocity (twist
   and Cartesian pose moves; joint moves are unaffected). Zone off: twist moved the arm exactly as commanded. Zone
-  re-enabled after that test, then turned OFF by Aarya for the twist tests and left off (toggle:
+  re-enabled after that test, then turned OFF by Aarya for the twist tests; it comes back ON after every arm power cycle, so turn it off after each restart (toggle:
   `python3 robot/base_zone.py on|off|show`; long-term choice is Aarya's). With it off, step 9 `twist_test.py` PASSES from a
   normal pose and from `real_start_pose.json` (one unexplained 4.8 cm miss on "3 cm up" that did not repeat). **Connect the arm by USB, not Wi-Fi**
   (2026-12-16): over Wi-Fi (192.168.0.222) `base_feedback` had gaps up to 3 s (7 gaps > 100 ms in 30 s), which stopped

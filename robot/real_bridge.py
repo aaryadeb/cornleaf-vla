@@ -53,6 +53,9 @@ parser.add_argument("--episode_s", type=float, default=20.0)
 parser.add_argument("--gain", type=float, default=3.0, help="1/s: velocity = gain x pose error")
 parser.add_argument("--max_lin", type=float, default=0.05, help="m/s speed limit (start slow; sim demos: median 0.05, p95 0.18 m/s)")
 parser.add_argument("--max_ang_deg", type=float, default=30.0, help="deg/s rotation speed limit")
+parser.add_argument("--max_reach", type=float, default=0.55,
+                    help="m: cap on the Kortex tool target's horizontal distance from the arm base axis (training plant "
+                         "range puts the stalk at <= ~0.51 m; trials 2-3 reached 0.46, trial 4 0.61 = arm stretched flat)")
 parser.add_argument("--start_tol_cm", type=float, default=3.0, help="refuse to start further than this from the sim start pose")
 parser.add_argument("--log_dir", default=os.path.join(HERE, "logs"))
 args = parser.parse_args()
@@ -148,6 +151,7 @@ gripper_sent = None
 rate = rospy.Rate(args.hz)
 step = 0
 reason = "time limit"
+n_reach_capped = 0
 try:
     while not rospy.is_shutdown() and time.time() - t_start < args.episode_s:
         if SHARED["error"]:
@@ -170,6 +174,11 @@ try:
         tp = np.clip(a[0:3], WS_MIN, WS_MAX)
         tq = quat_normalize(a[3:7])
         kt_p, kt_q = pose_mul(tp, tq, INV_P, INV_Q)
+        reach = np.hypot(kt_p[0], kt_p[1])
+        if reach > args.max_reach:               # real-robot reach cap (horizontal, about the arm base axis)
+            kt_p = kt_p.copy()
+            kt_p[:2] *= args.max_reach / reach
+            n_reach_capped += 1
 
         # P-control in the base frame with speed limits
         lin = args.gain * (kt_p - kp)
@@ -206,6 +215,7 @@ finally:
         kr.stop(io)
     print("[BRIDGE] stopped: %s after %d control steps, %d policy steps (%.1f s)"
           % (reason, step, len(plog["t"]), time.time() - t_start))
+    print("[BRIDGE] reach cap %.2f m applied on %d of %d control steps" % (args.max_reach, n_reach_capped, step))
     worker.join(timeout=2.0)
 
 try:
@@ -218,6 +228,6 @@ np.savez_compressed(os.path.join(args.log_dir, name),
                     **{"policy_" + k: np.array(v) for k, v in plog.items()},
                     **{"control_" + k: np.array(v) for k, v in clog.items()},
                     wrist=np.array(frames["wrist"], dtype=np.uint8), scene=np.array(frames["scene"], dtype=np.uint8),
-                    instruction=task, executed=args.execute, stop_reason=reason, label=label,
+                    instruction=task, executed=args.execute, stop_reason=reason, label=label, n_reach_capped=n_reach_capped,
                     policy=policy_info, args=json.dumps(vars(args)))
 print("[BRIDGE] saved", os.path.join(args.log_dir, name))
