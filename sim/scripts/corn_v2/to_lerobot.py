@@ -15,10 +15,16 @@ Dataset keys (the action contract):
     action                              8: EE target xyz 3, quat wxyz 4, gripper 1 (arm base frame), 30 Hz
     joint_targets                       8: arm 6 + finger 2 joint targets from the sim IK (logged, not a policy input)
     plant_pose                          7: plant xyz (env-local) + quat wxyz, constant per episode (for replay)
+
+Real demos (--real, from robot/real_teleop.py): JPEG frames (wrist_jpg / scene_jpg, 640x480, true RGB), no plant pose
+and no joint targets: both are filled with zeros so the dataset can be merged with the sim sets. The hold after the
+close is trimmed to --keep_after_close frames (the sim #39 demos end ~83 frames after the close).
+    ... to_lerobot.py --real --resize 512 384 --exclude episode_0005.npz episode_0013.npz episode_0050.npz         --folder C:/IsaacLab/outputs/corn_v2/real_demos/demos --root ... --repo_id ...
 """
 
 import argparse
 import glob
+import io
 import os
 
 import numpy as np
@@ -38,6 +44,37 @@ def resize(img, size):
     return np.asarray(Image.fromarray(img).resize(size, Image.BILINEAR))
 
 
+def decode_jpg(b):
+    """JPEG bytes -> uint8 HxWx3 RGB. real_teleop.py encoded RGB->BGR before cv2.imencode, so the JPEG holds true
+    colours and PIL decodes it straight to RGB."""
+    return np.asarray(Image.open(io.BytesIO(b)).convert("RGB"))
+
+
+def load_episode(ep, args, size):
+    """One source episode -> (wrist, scene, state, action, joint_targets, plant_pose, task) for the dataset."""
+    action, state = ep["action"].astype(np.float32), ep["state"].astype(np.float32)
+    if args.real:
+        closed = np.where(action[:, 7] > 0.5)[0]
+        end = min(len(action), int(closed[0]) + args.keep_after_close) if len(closed) else len(action)
+        action, state = action[:end], state[:end]
+        wrist = np.stack([decode_jpg(b) for b in ep["wrist_jpg"][:end]])
+        scene = np.stack([decode_jpg(b) for b in ep["scene_jpg"][:end]])
+        joints = np.zeros((end, 8), np.float32)
+        plant_pose = np.zeros(7, np.float32)
+    else:
+        # Load each array once: indexing ep["wrist"] directly would decompress the whole array on every frame
+        wrist, scene = ep["wrist"], ep["scene"]
+        joints = ep["joint_targets"].astype(np.float32)
+        plant_pose = np.concatenate([ep["plant_pos"], ep["plant_quat"]]).astype(np.float32)
+    if size:
+        wrist = np.stack([resize(im, size) for im in wrist])
+        scene = np.stack([resize(im, size) for im in scene])
+    task = str(ep["instruction"])
+    if args.new_wording:
+        task = NEW_WORDING.get(task, task)
+    return wrist, scene, state, action, joints, plant_pose, task
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--episodes", nargs="+", default=[])
@@ -49,6 +86,9 @@ def main():
     parser.add_argument("--skip_wrong_tier", action="store_true",
                         help="skip episodes whose target leaf is in the other height group than the instruction says")
     parser.add_argument("--new_wording", action="store_true", help="rename old instruction strings to NEW_WORDING")
+    parser.add_argument("--real", action="store_true", help="real-robot demos from robot/real_teleop.py (see the docstring)")
+    parser.add_argument("--keep_after_close", type=int, default=83, help="--real: frames kept after the first close command")
+    parser.add_argument("--exclude", nargs="+", default=[], help="file names to leave out (e.g. episode_0005.npz)")
     args = parser.parse_args()
     size = tuple(args.resize) if args.resize else None
     if args.folder:
@@ -71,7 +111,13 @@ def main():
     # Only episodes that recorded the full plant pose can be replayed exactly
     sources = []
     for path in args.episodes:
-        ep = np.load(path)
+        if os.path.basename(path) in args.exclude:
+            print(f"[LEROBOT] skip {path}: in --exclude")
+            continue
+        ep = np.load(path, allow_pickle=args.real)       # real demos hold JPEG bytes as object arrays (our own files)
+        if args.real:
+            sources.append((path, ep))
+            continue
         if "plant_quat" not in ep.files:
             print(f"[LEROBOT] skip {path}: no plant_quat (recorded before the plant yaw was saved)")
             continue
@@ -83,26 +129,19 @@ def main():
         raise SystemExit("no usable episodes")
     # Image size as recorded in the first episode (checked for every episode below: one dataset = one size per camera)
     for cam in ("wrist", "scene"):
-        shape = sources[0][1][cam].shape[1:]
+        shape = decode_jpg(sources[0][1][cam + "_jpg"][0]).shape if args.real else sources[0][1][cam].shape[1:]
         if size:
             shape = (size[1], size[0], 3)
         features[f"observation.images.{cam}"] = {"dtype": "video", "shape": shape, "names": ["height", "width", "channels"]}
     print(f"[LEROBOT] image size wrist {features['observation.images.wrist']['shape']}, scene {features['observation.images.scene']['shape']}")
 
     ds = LeRobotDataset.create(repo_id=args.repo_id, fps=30, features=features, root=args.root, use_videos=True)
+    kept = []                                  # per episode: (action, state, first wrist frame) for the read-back check
     for path, ep in sources:
-        plant_pose = np.concatenate([ep["plant_pos"], ep["plant_quat"]]).astype(np.float32)
-        # Load each array once: indexing ep["wrist"] directly would decompress the whole array on every frame
-        wrist, scene = ep["wrist"], ep["scene"]
-        if size:
-            wrist = np.stack([resize(im, size) for im in wrist])
-            scene = np.stack([resize(im, size) for im in scene])
+        wrist, scene, state, action, joints, plant_pose, task = load_episode(ep, args, size)
         if wrist.shape[1:] != features["observation.images.wrist"]["shape"] or scene.shape[1:] != features["observation.images.scene"]["shape"]:
             raise SystemExit(f"{path}: image size {wrist.shape[1:]} / {scene.shape[1:]} differs from the first episode")
-        state, action, joints = ep["state"].astype(np.float32), ep["action"].astype(np.float32), ep["joint_targets"].astype(np.float32)
-        task = str(ep["instruction"])
-        if args.new_wording:
-            task = NEW_WORDING.get(task, task)
+        kept.append((action, state, wrist[0]))
         for t in range(len(action)):
             ds.add_frame({
                 "observation.images.wrist": wrist[t],
@@ -114,7 +153,7 @@ def main():
                 "task": task,
             })
         ds.save_episode(parallel_encoding=False)   # encode in this process (no worker pool)
-        print(f"[LEROBOT] added {path}: {len(ep['action'])} frames, task '{ep['instruction']}'")
+        print(f"[LEROBOT] added {path}: {len(action)} frames (source {len(ep['action'])}), task '{task}'")
     ds.finalize()
 
     # ── Read back through LeRobot and compare with the source ─────────────────────
@@ -122,8 +161,8 @@ def main():
     print(f"[LEROBOT] reloaded: {back.num_episodes} episodes, {back.num_frames} frames, fps {back.fps}")
     replay = {}
     frame = 0
-    for e, (path, ep) in enumerate(sources):
-        T = len(ep["action"])
+    for e, (src_action, src_state, src_wrist0) in enumerate(kept):
+        T = len(src_action)
         # Numeric columns straight from the dataset table; decode video for the first frame only
         table = back.hf_dataset.with_format("numpy")[frame:frame + T]
         action = np.stack(table["action"])
@@ -131,10 +170,9 @@ def main():
         pose = np.stack(table["plant_pose"])[0]
         first = back[frame]
         wrist0 = first["observation.images.wrist"].numpy()          # (3, H, W) float in [0, 1]
-        src0 = resize(ep["wrist"][0], size) if size else ep["wrist"][0]
-        img_err = np.abs(wrist0.transpose(1, 2, 0) * 255.0 - src0).mean()
-        print(f"[LEROBOT] episode {e}: action diff {np.abs(action - ep['action']).max():.2e}, state diff "
-              f"{np.abs(state - ep['state']).max():.2e}, wrist frame 0 mean pixel diff {img_err:.1f} (video compression), "
+        img_err = np.abs(wrist0.transpose(1, 2, 0) * 255.0 - src_wrist0).mean()
+        print(f"[LEROBOT] episode {e}: action diff {np.abs(action - src_action).max():.2e}, state diff "
+              f"{np.abs(state - src_state).max():.2e}, wrist frame 0 mean pixel diff {img_err:.1f} (video compression), "
               f"task '{first['task']}'")
         replay[f"ep{e}_action"] = action
         replay[f"ep{e}_state"] = state

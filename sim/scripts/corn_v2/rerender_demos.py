@@ -30,6 +30,11 @@ parser.add_argument("--extra_hold", type=int, default=45, help="if the recorded 
 parser.add_argument("--post_hold", type=int, default=0,
                     help="after the success check fires, keep recording this many more frames holding that step's action "
                          "(gripper closed, arm still); the episode is kept only if the grasp still holds at the end. 0 = stop at success (old)")
+parser.add_argument("--start_joints_deg", type=float, nargs=6, default=None,
+                    help="arm start pose (6 joint angles, deg) the demos were recorded from, if not the env cfg default")
+parser.add_argument("--real_limits", action="store_true", help="real Gen3 Lite joint limits minus 5 deg, as recorded")
+parser.add_argument("--wrist_tilt_deg", type=float, default=None,
+                    help="wrist camera tilt (deg) instead of the env cfg default (12); 0 = no wedge, as the real demos")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 args_cli.enable_cameras = True
@@ -47,7 +52,8 @@ import numpy as np
 import torch
 
 import isaaclab_tasks  # noqa: F401
-from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import CornLeafGraspV2EnvCfg
+from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import (
+    REAL_ARM_LIMITS_DEG_MARGIN5, CornLeafGraspV2EnvCfg, wrist_cam_rot)
 
 BLACK_MEAN = 5.0            # as the recorders: any frame darker than this rejects the episode
 
@@ -55,6 +61,15 @@ env_cfg = CornLeafGraspV2EnvCfg()
 env_cfg.scene.num_envs = 1
 env_cfg.episode_length_s = 3600.0           # no time-outs: episode lengths come from the recordings
 env_cfg.success_terminates = args_cli.post_hold == 0   # held frames need the episode to keep running past success
+if args_cli.start_joints_deg is not None:
+    for i, v in enumerate(args_cli.start_joints_deg):
+        env_cfg.robot.init_state.joint_pos["kinova_arm_joint_%d" % (i + 1)] = float(np.radians(v))
+if args_cli.real_limits:
+    env_cfg.arm_joint_limits_deg = REAL_ARM_LIMITS_DEG_MARGIN5
+if args_cli.wrist_tilt_deg is not None:
+    env_cfg.wrist_camera.offset.rot = wrist_cam_rot(args_cli.wrist_tilt_deg)
+print(f"[RERENDER] start joints {args_cli.start_joints_deg}, real limits {args_cli.real_limits}, "
+      f"wrist camera offset rot {env_cfg.wrist_camera.offset.rot}", flush=True)
 env = gym.make("Isaac-CornLeafGrasp-v2", cfg=env_cfg)
 raw_env = env.unwrapped
 dev = raw_env.device

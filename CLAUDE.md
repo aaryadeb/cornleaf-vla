@@ -288,6 +288,20 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   115,621 frames, 1.1 GB (raw npz 30 GB); ~271 highest / 249 lowest; leaves lowest 003 x77 / 004 x118 / 102 x54,
   highest 103 x97 / 005 x74 / 105 x58 / 006 x42. **Contract test PASS, worst 0.13 cm.** Not trained yet; #39 is
   not the env default (evals of a #39 policy need `--real_limits --start_joints_deg ...`).
+- **Real demos on Windows (2026-12-17):** copied from the Lexar USB to `C:/IsaacLab/outputs/corn_v2/real_demos/`
+  (`demos/` + handoff files); **all 100 SHA256SUMS OK on the copy** (`real_demos/sha256_check.log`), so the robot PC
+  originals may be deleted (Aarya's call). JPEGs hold true RGB (real_teleop.py flips RGB->BGR before cv2.imencode):
+  PIL decodes straight to RGB. Real start state = sim #39 within 0.1 deg. First close median frame 336 (11.2 s; sim
+  ~5 s), gripper reading 1.0 at close + 83 frames in all but 0050. Check picture `real_demos/check_real_vs_sim.png`.
+  `to_lerobot.py --real --keep_after_close 83 --exclude ...` (backup `.bak_2026-12-17`): decodes JPEGs, trims to 83
+  frames after the first close (= sim #39 demos), zeros for `joint_targets` / `plant_pose` (keeps the features equal
+  to the sim sets for merging). Converting 97 demos -> `lerobot/cornleaf_v2_real_start39` (repo_id
+  `aarya/cornleaf_v2_real_start39`, 512x384, log `lerobot_real_start39_convert.log`).
+  **Tilt-0 re-render running** (`rerender_demos.py --start_joints_deg --real_limits --wrist_tilt_deg`, new): the 520
+  #39 sim demos -> `outputs/corn_v2/rerender_start39_tilt0`, ~27 s per episode (~4 h + retry), then dataset
+  `lerobot/cornleaf_v2_sim_512_start39_hold_tilt0` + contract replay; chain scratchpad `rerender_start39_tilt0.sh`,
+  log `rerender_start39_tilt0_chain.log`. Next: merge sim tilt0 + real, co-train (real ~half of each batch; ask
+  Aarya before training), ACT first.
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
