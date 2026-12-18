@@ -314,8 +314,10 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   frames best at **pitch 16 (Aarya: OK)**: sim env eye (-0.18, 0.15, 0.31), target (0.6525, 0.6306, 0.5856).
   Fingertips ~30-40 px right of real, vertical within ~10 px; the rest is the Spinel's barrel distortion (calibrate
   later). The old reference `real_spinel_start39_2026-12-17_whitebg.png` does NOT match the demos (other spot):
-  use `robot/reference_frames/real_spinel_start39_demo0099_frame0.png`. The env cfg default scene camera is still
-  mount #7: evals of policies trained on the Spinel data need the new pose (cfg change pending).
+  use `robot/reference_frames/real_spinel_start39_demo0099_frame0.png`. **Env cfg default scene camera = this Spinel
+  pose since 2026-12-17** (Aarya; cfg backup `.bak_2026-12-17`): all new renders and evals use it. Evals of OLDER
+  checkpoints (run 6, run 8, ACT; trained with mount #7) would now see a different scene view: set
+  `scene_camera_eye` (-0.20, 0.20, 0.264) / `scene_camera_target` (0.3, 0.381, 0.65) for those.
   **Re-render with the Spinel camera running** (started 2026-12-17 ~21:00): -> `rerender_start39_tilt0_spinel/`,
   dataset `lerobot/cornleaf_v2_sim_512_start39_tilt0_spinel` (repo_id `aarya/cornleaf_v2_sim_512_start39_tilt0_spinel`)
   + contract replay; chain scratchpad `rerender_start39_tilt0_spinel.sh`, log `rerender_start39_tilt0_spinel_chain.log`.

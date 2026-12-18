@@ -231,9 +231,11 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
     )
 
     # Scene: Spinel 5MP WDR USB camera, 3.6 mm lens, 94 deg horizontal FOV, run at 640x480 and resized to 512x384.
-    # Mounted on the Jackal top plate, rear-left corner above the rear wheel (camera_mount_study.py candidate #7,
-    # chosen with Aarya 2026-12-07): base_link (-0.20, +0.20, plate + 0.03) = env (-0.20, 0.20, 0.264) with the
-    # robot root at z 0.05; looks at the nominal stalk 0.65 m up (yaw ~20 deg toward the plant, pitch ~36 deg up).
+    # Real mount (Aarya, measured 2026-12-17): Jackal top plate, 15 cm left and 18 cm behind the Jackal centre, lens
+    # 31 cm above the ground, yaw 30 deg from forward toward the plant, pitch 16 deg up (measured 12; 16 matched the
+    # real demo frames best, spinel_fit). Env frame = Jackal centre x/y, z above the ground.
+    # Until 2026-12-17: camera_mount_study.py candidate #7, eye (-0.20, 0.20, 0.264), target (0.3, 0.381, 0.65)
+    # (yaw ~20 deg, pitch ~36 deg); all sim data before the Spinel re-render used that.
     scene_camera: TiledCameraCfg = TiledCameraCfg(
         prim_path="/World/envs/env_.*/SceneCamera",
         update_period=0.0,
@@ -247,8 +249,8 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
             clipping_range=(0.05, 100.0),   # far enough to see the sky sphere (r = 50 m)
         ),
     )
-    scene_camera_eye: tuple = (-0.20, 0.20, 0.264)
-    scene_camera_target: tuple = (0.3, 0.381, 0.65)
+    scene_camera_eye: tuple = (-0.18, 0.15, 0.31)
+    scene_camera_target: tuple = (0.6525, 0.6306, 0.5856)   # eye + unit vector at yaw 30, pitch 16
 
     # Target leaf: the lowest (or highest, per instruction) leaf whose mid-blade point is within reach (metres). Leaf_002's mid-blade sits ~0.39 m
     # high and grasping it makes the arm hit the Jackal, so the minimum height excludes it.
