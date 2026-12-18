@@ -306,8 +306,8 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   frames, 467 MB; action/state round trip exact, wrist pixel diff <= 2.2/255.
   **Tilt-0 re-render STOPPED 19:20 (Aarya): wait for the measured Spinel pose**, then fit the sim scene camera to the
   real reference frame (`real_demos/scene_real_vs_sim_start39.png`: stalk x matches, real gripper ~90 px higher,
-  real shows more of the arm = barrel distortion) and re-render. `rerender_start39_tilt0/` holds 73 episodes with the
-  OLD scene camera: use a NEW --out_dir for the restart (rerender skips existing files).
+  real shows more of the arm = barrel distortion) and re-render. The 73 old-camera episodes in `rerender_start39_tilt0/` were
+  deleted (Aarya, 2026-12-17), so the folder name is free for the restart.
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
