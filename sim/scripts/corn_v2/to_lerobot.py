@@ -141,7 +141,7 @@ def main():
         wrist, scene, state, action, joints, plant_pose, task = load_episode(ep, args, size)
         if wrist.shape[1:] != features["observation.images.wrist"]["shape"] or scene.shape[1:] != features["observation.images.scene"]["shape"]:
             raise SystemExit(f"{path}: image size {wrist.shape[1:]} / {scene.shape[1:]} differs from the first episode")
-        kept.append((action, state, wrist[0]))
+        kept.append((action.copy(), state.copy(), wrist[0].copy()))   # copies: a view would keep the whole episode alive
         for t in range(len(action)):
             ds.add_frame({
                 "observation.images.wrist": wrist[t],

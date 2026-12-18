@@ -15,6 +15,9 @@ Eval logs: `C:/IsaacLab/outputs/corn_v2/eval_<tag>.log`; rollouts: `C:/IsaacLab/
 | `cornleaf_v2_sim_256x192_clean` | 499 / 87,674 | as sim_512 | 256x192 | new: "grasp the lowest leaf, near the bottom of the plant" / "grasp the highest leaf, near the top of the plant" |
 | `cornleaf_v2_sim_512_clean` | 499 / 87,674 | as sim_512 | 512x384 | new |
 | `cornleaf_v2_sim_512_tilt12_hold` | 502 / 110,661 | wrist fx 603.5 tilted 12 deg toward the fingers + plate camera #7 | 512x384 | new (wrong-tier skipped) |
+| `cornleaf_v2_sim_512_start39_tilt0_spinel` | 517 / 114,939 | start pose #39, real joint limits, wrist tilt 0 (fx 603.5) + Spinel scene camera as measured (eye (-0.18, 0.15, 0.31), pitch 16) | 512x384 | new (+45 held frames) |
+| `cornleaf_v2_real_start39` | 97 / 42,417 | REAL: D435 wrist (no wedge) + Spinel, trimmed to first close + 83 frames | 640x480 -> 512x384 | new |
+| `cornleaf_v2_cotrain_start39_spinel` | 614 / 157,356 | the two above merged (sim eps 0-516, real 517-613) | 512x384 | new |
 
 "Clean" = 28 episodes whose target leaf was in the other height group dropped (`sim_256x192_clean_dropped.txt`).
 
@@ -54,6 +57,7 @@ Common unless noted: from `C:/Users/deb8/models/smolvla_base`, batch 32, chunk 5
 | 7 `512_vision2`, 5k | | | | | | 0.025 | 5/18 (28%) | 10/17 (59%) | 15/35 (43%) |
 | 6 `512_vision`, 10k, re-eval on **50 + 50 poses** (`--wrist_tilt_deg 0`, 2026-12-13) | | | | | | | 28/43 (65%) | 25/44 (57%) | 53/87 (61%) |
 | 8 `tilt12_hold_s2`, 10k (**50 + 50 poses**) | 512_tilt12_hold (+45 held frames after success) | s1 = run 5 recipe on the same data (15k, loss 0.024) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.019 | 26/42 (62%) | 21/46 (46%) | 47/88 (53%) |
+| 9 `cotrain_s2`, 10k (2026-12-18, **real deploy candidate**, not evaluated yet) | cotrain_start39_spinel, real oversampled x3 = 53% of samples | s1 = run 5 recipe on the same data (15k, loss 5k 0.052 / 15k 0.027) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.021 (5k 0.026) | - | - | - |
 
 Eval-only variants:
 

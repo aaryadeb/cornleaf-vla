@@ -333,6 +333,19 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   vision + LM 2e-5, expert 5e-5, batch 16, 10k) -> `..._cotrain_s2`. Deploy candidate: s2 `checkpoints/010000`.
   Dry test passed (merge of the tilt-12 #39 set + real: 617 episodes, 2 tasks; 30 training steps, loss falling).
   Note: with real at half the batch, sim frames get ~2 epochs in s1 (run 5: 5.4).
+- **Run 9 = co-training DONE 2026-12-18 08:04 (deploy candidate for the real robot, no sim eval yet):**
+  `C:/Claude Code/outputs/smolvla_cornleaf_v2_cotrain_s2/checkpoints/010000/pretrained_model` (865 MB; checksums
+  `robot/checkpoint_cotrain_s2_10k.sha256`; 005000 also kept). Sim re-render 517/520, dataset
+  `cornleaf_v2_sim_512_start39_tilt0_spinel` 517 episodes / 114,939 frames, contract replay worst 0.92 cm PASS; merged
+  614 episodes / 157,356 frames, real x3 = 53 % of samples. Loss s1 5k 0.052 / 15k 0.027, s2 5k 0.026 / 10k 0.021
+  (1.40 / 1.24 steps/s). Loads in `policy_server.py --resize 512 384` (real frames are 640x480). Overnight hiccups:
+  (1) my wait step matched the word "failed" in the re-render summary (fixed); (2) **`to_lerobot.py` memory leak fixed**
+  (backup `.bak_2026-12-18`): the read-back list kept `wrist[0]`, a numpy VIEW that held each whole episode (~70 GB at
+  512x384); now copies, ~2 GB steady. The partial leaked dataset is set aside as
+  `lerobot/PARTIAL_leak_cornleaf_v2_sim_512_start39_tilt0_spinel` (safe to delete).
+  Robot use: same as run 6 (copy to `checkpoints/cotrain_s2_10k/`, `sha256sum -c`), plus wrist tilt 0 (no wedge),
+  start pose #39 (`move_to_start.py --joints_deg -51.88 -108.57 -110.3 56.36 -88.51 3.15`), Spinel aimed as in
+  `robot/reference_frames/real_spinel_start39_demo0099_frame0.png`, D435 IR projector on (as in the demos).
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
