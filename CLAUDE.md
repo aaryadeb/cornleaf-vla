@@ -321,6 +321,18 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   **Re-render with the Spinel camera running** (started 2026-12-17 ~21:00): -> `rerender_start39_tilt0_spinel/`,
   dataset `lerobot/cornleaf_v2_sim_512_start39_tilt0_spinel` (repo_id `aarya/cornleaf_v2_sim_512_start39_tilt0_spinel`)
   + contract replay; chain scratchpad `rerender_start39_tilt0_spinel.sh`, log `rerender_start39_tilt0_spinel_chain.log`.
+- **Overnight co-training queued 2026-12-17 ~20:15 (Aarya: SmolVLA only, no ACT, no sim evals: deploy the
+  checkpoint on the real robot first).** Scratchpad `cotrain_overnight.sh`, log `outputs/corn_v2/cotrain_overnight_chain.log`:
+  waits for the Spinel sim dataset + its contract replay -> merge (sim first, real last) into
+  `lerobot/cornleaf_v2_cotrain_start39_spinel` (repo_id `aarya/cornleaf_v2_cotrain_start39_spinel`) -> **real
+  oversampled to ~half of each batch** (`lerobot_train_win.py` env vars `COTRAIN_REAL_FROM` = first real episode,
+  `COTRAIN_REAL_REPEAT` = k; repeats each real episode k times in LeRobot's EpisodeAwareSampler; backup
+  `.bak_2026-12-17`; k = round(sim frames / real frames), 3 in the test = 52 % real) -> **two-stage recipe from
+  smolvla_base** (not from run 6: start pose, wrist tilt and scene camera all changed): s1 = run 5 recipe (expert only,
+  batch 32, 15k, lr 1e-4) -> `C:/Claude Code/outputs/smolvla_cornleaf_v2_cotrain_s1`, s2 = run 6 recipe (from s1 15k;
+  vision + LM 2e-5, expert 5e-5, batch 16, 10k) -> `..._cotrain_s2`. Deploy candidate: s2 `checkpoints/010000`.
+  Dry test passed (merge of the tilt-12 #39 set + real: 617 episodes, 2 tasks; 30 training steps, loss falling).
+  Note: with real at half the batch, sim frames get ~2 epochs in s1 (run 5: 5.4).
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
