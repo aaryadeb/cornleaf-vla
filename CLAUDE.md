@@ -342,10 +342,17 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   (1) my wait step matched the word "failed" in the re-render summary (fixed); (2) **`to_lerobot.py` memory leak fixed**
   (backup `.bak_2026-12-18`): the read-back list kept `wrist[0]`, a numpy VIEW that held each whole episode (~70 GB at
   512x384); now copies, ~2 GB steady. The partial leaked dataset is set aside as
-  `lerobot/PARTIAL_leak_cornleaf_v2_sim_512_start39_tilt0_spinel` (safe to delete).
+  `lerobot/PARTIAL_leak_...` (deleted 2026-12-18, Aarya).
   Robot use: same as run 6 (copy to `checkpoints/cotrain_s2_10k/`, `sha256sum -c`), plus wrist tilt 0 (no wedge),
   start pose #39 (`move_to_start.py --joints_deg -51.88 -108.57 -110.3 56.36 -88.51 3.15`), Spinel aimed as in
   `robot/reference_frames/real_spinel_start39_demo0099_frame0.png`, D435 IR projector on (as in the demos).
+  **Sim eval (2026-12-18, 20 + 20 poses seed 200, `--real_limits --start_joints_deg <#39> --wrist_tilt_deg 0`, env
+  Spinel camera; scratchpad `cotrain_evals_20.sh`): highest 4/16 (25%) (005/006 x1, 105 x2; never_between 6, slipped 4,
+  other 1, stopped_early 1; 3 wrong_tier, 1 no_plan), lowest 6/18 (33%) (003 x2, 004 x4; never_between 6, slipped 5,
+  other 1; 1 wrong_tier, 1 blowup) = 10/34 (29%)** vs run 6 61% / run 8 53% (older setup). Instruction following
+  right (lowest rollouts go down from z 0.40 to 0.19-0.33, highest up to 0.43-0.67); failures are precision. No
+  sim-only baseline at #39 + Spinel yet, so the drop is not attributed (half the batches are real; sim got ~2 epochs
+  in s1 vs 5.4 for run 5). Rollouts `eval/smolvla_cotrain_s2_10k_{ins}`, logs `eval_smolvla_cotrain_s2_10k_{ins}.log`.
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
