@@ -307,7 +307,18 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   **Tilt-0 re-render STOPPED 19:20 (Aarya): wait for the measured Spinel pose**, then fit the sim scene camera to the
   real reference frame (`real_demos/scene_real_vs_sim_start39.png`: stalk x matches, real gripper ~90 px higher,
   real shows more of the arm = barrel distortion) and re-render. The 73 old-camera episodes in `rerender_start39_tilt0/` were
-  deleted (Aarya, 2026-12-17), so the folder name is free for the restart.
+  deleted (Aarya, 2026-12-17).
+  **Spinel pose (Aarya 2026-12-17):** 15 cm left, 18 cm behind the Jackal centre, lens 31 cm above the ground, yaw
+  30 deg from forward toward the plant ("60 deg right of facing the stalk head-on"), tilted up 12 deg measured; the
+  image fit (`outputs/corn_v2/spinel_fit/`, `rerender_demos.py --scene_eye --scene_target`, new) matched the real demo
+  frames best at **pitch 16 (Aarya: OK)**: sim env eye (-0.18, 0.15, 0.31), target (0.6525, 0.6306, 0.5856).
+  Fingertips ~30-40 px right of real, vertical within ~10 px; the rest is the Spinel's barrel distortion (calibrate
+  later). The old reference `real_spinel_start39_2026-12-17_whitebg.png` does NOT match the demos (other spot):
+  use `robot/reference_frames/real_spinel_start39_demo0099_frame0.png`. The env cfg default scene camera is still
+  mount #7: evals of policies trained on the Spinel data need the new pose (cfg change pending).
+  **Re-render with the Spinel camera running** (started 2026-12-17 ~21:00): -> `rerender_start39_tilt0_spinel/`,
+  dataset `lerobot/cornleaf_v2_sim_512_start39_tilt0_spinel` (repo_id `aarya/cornleaf_v2_sim_512_start39_tilt0_spinel`)
+  + contract replay; chain scratchpad `rerender_start39_tilt0_spinel.sh`, log `rerender_start39_tilt0_spinel_chain.log`.
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.

@@ -35,6 +35,9 @@ parser.add_argument("--start_joints_deg", type=float, nargs=6, default=None,
 parser.add_argument("--real_limits", action="store_true", help="real Gen3 Lite joint limits minus 5 deg, as recorded")
 parser.add_argument("--wrist_tilt_deg", type=float, default=None,
                     help="wrist camera tilt (deg) instead of the env cfg default (12); 0 = no wedge, as the real demos")
+parser.add_argument("--scene_eye", type=float, nargs=3, default=None,
+                    help="scene camera position (env frame: Jackal centre x/y, z above ground) instead of the cfg default")
+parser.add_argument("--scene_target", type=float, nargs=3, default=None, help="scene camera look-at point (env frame)")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 args_cli.enable_cameras = True
@@ -68,6 +71,10 @@ if args_cli.real_limits:
     env_cfg.arm_joint_limits_deg = REAL_ARM_LIMITS_DEG_MARGIN5
 if args_cli.wrist_tilt_deg is not None:
     env_cfg.wrist_camera.offset.rot = wrist_cam_rot(args_cli.wrist_tilt_deg)
+if args_cli.scene_eye is not None:
+    env_cfg.scene_camera_eye = tuple(args_cli.scene_eye)
+    env_cfg.scene_camera_target = tuple(args_cli.scene_target)
+print(f"[RERENDER] scene camera eye {env_cfg.scene_camera_eye} target {env_cfg.scene_camera_target}", flush=True)
 print(f"[RERENDER] start joints {args_cli.start_joints_deg}, real limits {args_cli.real_limits}, "
       f"wrist camera offset rot {env_cfg.wrist_camera.offset.rot}", flush=True)
 env = gym.make("Isaac-CornLeafGrasp-v2", cfg=env_cfg)
