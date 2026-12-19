@@ -58,6 +58,7 @@ Common unless noted: from `C:/Users/deb8/models/smolvla_base`, batch 32, chunk 5
 | 6 `512_vision`, 10k, re-eval on **50 + 50 poses** (`--wrist_tilt_deg 0`, 2026-12-13) | | | | | | | 28/43 (65%) | 25/44 (57%) | 53/87 (61%) |
 | 8 `tilt12_hold_s2`, 10k (**50 + 50 poses**) | 512_tilt12_hold (+45 held frames after success) | s1 = run 5 recipe on the same data (15k, loss 0.024) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.019 | 26/42 (62%) | 21/46 (46%) | 47/88 (53%) |
 | 9 `cotrain_s2`, 10k (2026-12-18, **real deploy candidate**; sim eval at start #39, real limits, tilt 0, Spinel camera) | cotrain_start39_spinel, real oversampled x3 = 53% of samples | s1 = run 5 recipe on the same data (15k, loss 5k 0.052 / 15k 0.027) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.021 (5k 0.026) | 4/16 (25%) | 6/18 (33%) | 10/34 (29%) |
+| 10 `cotrain75_s2`, 10k (2026-12-19, real-robot comparison with run 9, `docs/PLAN_cotrain_real75.md`) | cotrain_start39_spinel, real oversampled x8 = 75% of samples | s1 = run 5 recipe on the same data (15k, loss 5k 0.045 / 15k 0.024) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.017 (5k 0.022) | - | - | - |
 
 Eval-only variants:
 

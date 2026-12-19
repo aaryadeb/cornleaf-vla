@@ -362,6 +362,12 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   right (lowest rollouts go down from z 0.40 to 0.19-0.33, highest up to 0.43-0.67); failures are precision. No
   sim-only baseline at #39 + Spinel yet, so the drop is not attributed (half the batches are real; sim got ~2 epochs
   in s1 vs 5.4 for run 5). Rollouts `eval/smolvla_cotrain_s2_10k_{ins}`, logs `eval_smolvla_cotrain_s2_10k_{ins}.log`.
+- **Run 10 = co-training with real ~75 % DONE 2026-12-19 03:24** (`docs/PLAN_cotrain_real75.md`; same merged data and
+  recipe as run 9, `COTRAIN_REAL_REPEAT=8`; scratchpad `cotrain75.sh`, log `outputs/corn_v2/cotrain75_chain.log`):
+  `C:/Claude Code/outputs/smolvla_cornleaf_v2_cotrain75_s2/checkpoints/010000/pretrained_model` (checksums
+  `robot/checkpoint_cotrain75_s2_10k.sha256`; 005000 kept). Loss s1 5k 0.045 / 15k 0.024 (run 9 0.052 / 0.027),
+  s2 5k 0.022 / 10k 0.017 (run 9 0.026 / 0.021): lower, as expected with more real repeats; no sim eval (not needed
+  per the plan). Loads in `policy_server.py --resize 512 384 --latch 3`. Next: real test interleaved with run 9.
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
