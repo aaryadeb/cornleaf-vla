@@ -61,6 +61,8 @@ for i in range(6):
 if not args.yes:
     input("Arm clear of the robot, the plant and people? E-stop in hand? Enter to move, Ctrl-C to cancel > ")
 
+kr.send_gripper(io, 0.25)          # open first: a gripper left closed on a leaf would drag the plant along
+time.sleep(1.5)
 kr.play_joints(io, target)
 t0 = time.time()
 while time.time() - t0 < 30 and not rospy.is_shutdown():      # wait until the joints arrive

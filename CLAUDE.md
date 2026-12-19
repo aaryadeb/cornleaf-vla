@@ -142,9 +142,18 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   `SHA256SUMS`. D435 IR projector was ON in all 100 (resets to on after a reconnect): keep it on for real tests.
   `real_bridge.py` new: `--stop_after_close`, `--still_stop_s`. Real joint stalls: Kortex stops all Cartesian motion
   when a joint reaches its limit (J3 at -150 deg when the gripper is pulled low and close to the robot).
+- **Real session 2026-12-18 (`docs/ROBOT_SESSION_2026-12-18_run9_latch.md`): run 9 on the real robot, FIRST REAL
+  GRASPS.** With `policy_server.py --latch 3`: **6/12** (lowest 3/6, highest 3/6) over 5 plant poses; without the
+  latch 0/5 (the policy reaches the right leaf but flickers the close). Misses: closes 1-2 cm above the blade (leaf
+  slips out below the lower finger), and a hard pose with leaves edge-on. Which leaf it picks follows the plant
+  layout (the demos alternate two leaves per instruction by plant turn). `real_bridge.py` start check is now the 6
+  joints vs #39 (`--start_joints_deg`, `--start_tol_deg` 2); `move_to_start.py` opens the gripper before moving.
+  Anchor the plant base (an unanchored plant was knocked over); close the door behind it; D435 needs a USB 3 port.
+  One J5 following-error fault while holding a leaf (cleared with `rosservice call /my_gen3_lite/base/clear_faults
+  "{}"`). Spinel aim reference: `robot/reference_frames/real_spinel_start39_2026-12-18_aligned.png`. Next idea
+  (Aarya, later): recovery demos (sim + SpaceMouse) and DAgger-style corrections, with the wrist wedge.
 - **Robot PC: resume here** with "State at the end of the session / resume here" in
-  `docs/ROBOT_SESSION_2026-12-17_spinel_real_demos.md` (next on Windows: convert + co-train; on the robot PC: secure
-  the Spinel cable, delete demo originals only after Windows confirms the checksums).
+  `docs/ROBOT_SESSION_2026-12-18_run9_latch.md`.
 
 ## Results and plan files
 - **`C:/Claude Code/RESULTS.md`**: every ACT and SmolVLA run with dataset, hyperparameters, LRs, loss and eval results. Add each new run there (one row) when its evals finish.

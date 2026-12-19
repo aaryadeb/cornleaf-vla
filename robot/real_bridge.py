@@ -60,7 +60,9 @@ parser.add_argument("--max_ang_deg", type=float, default=30.0, help="deg/s rotat
 parser.add_argument("--max_reach", type=float, default=0.55,
                     help="m: cap on the Kortex tool target's horizontal distance from the arm base axis (training plant "
                          "range puts the stalk at <= ~0.51 m; trials 2-3 reached 0.46, trial 4 0.61 = arm stretched flat)")
-parser.add_argument("--start_tol_cm", type=float, default=3.0, help="refuse to start further than this from the sim start pose")
+parser.add_argument("--start_joints_deg", type=float, nargs=6, default=[-51.88, -108.57, -110.3, 56.36, -88.51, 3.15],
+                    help="start pose the policy was trained from (default #39, as move_to_start.py --joints_deg)")
+parser.add_argument("--start_tol_deg", type=float, default=2.0, help="refuse to start if any joint is further than this from the start pose")
 parser.add_argument("--log_dir", default=os.path.join(HERE, "logs"))
 args = parser.parse_args()
 
@@ -70,7 +72,6 @@ if not calib["pass"]:
 OFF_P = np.array(calib["tool_to_sim_ee_pos_m"])
 OFF_Q = quat_normalize(calib["tool_to_sim_ee_quat_wxyz"])
 INV_P, INV_Q = pose_inv(OFF_P, OFF_Q)
-start_pose = [p for p in json.load(open(os.path.join(HERE, "calib_poses.json")))["poses"] if p["name"] == "sim_start_pose"][0]
 
 rospy.init_node("cornleaf_policy_bridge", anonymous=True)
 STATIC_SCENE = None
@@ -89,12 +90,14 @@ def sim_state():
     return np.concatenate([kr.arm_joints_rad(), [kr.gripper_01()], ep, eq]).astype(np.float32), kp, kq
 
 
-# The policy only saw episodes that started at the sim start pose: check we are there (run move_to_start.py)
+# The policy only saw episodes that started at the start pose (#39): check we are there (run move_to_start.py)
 s, _, _ = sim_state()
-d_start = np.linalg.norm(s[7:10] - np.array(start_pose["ee_pos_m"])) * 100
-print("[BRIDGE] EE is %.1f cm from the sim start pose" % d_start)
-if d_start > args.start_tol_cm:
-    raise SystemExit("too far from the start pose: run move_to_start.py first")
+joint_err = np.degrees(s[:6]) - np.array(args.start_joints_deg)
+joint_err = (joint_err + 180) % 360 - 180          # wrap to -180..180 deg
+print("[BRIDGE] joints vs start pose (deg): %s, worst %.2f" % (np.round(joint_err, 2), np.abs(joint_err).max()))
+if np.abs(joint_err).max() > args.start_tol_deg:
+    raise SystemExit("too far from the start pose: run move_to_start.py --joints_deg %s first"
+                     % " ".join(str(j) for j in args.start_joints_deg))
 
 conn = Client(("localhost", args.port), authkey=b"cornleaf")
 conn.send("reset")
