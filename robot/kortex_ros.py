@@ -91,6 +91,16 @@ def tool_pose():
     return pos, kortex_euler_to_quat(*euler), euler
 
 
+def arm_fault():
+    """'' if the arm is fine, else a short description of the fault (Kortex arm state 4 = IN_FAULT).
+    Names the joints whose actuator reports a fault (fault_bank_a 1 is usually a following error)."""
+    fb = LATEST["feedback"][1]
+    if fb.base.active_state != 4 and fb.base.fault_bank_a == 0 and fb.base.fault_bank_b == 0:
+        return ""
+    joints = ["J%d bank_a %d" % (i + 1, act.fault_bank_a) for i, act in enumerate(fb.actuators) if act.fault_bank_a]
+    return "arm state %d, base fault_bank_a %d; %s" % (fb.base.active_state, fb.base.fault_bank_a, ", ".join(joints) or "no joint named")
+
+
 def gripper_01():
     """Gripper opening 0 (open) .. 1 (closed), from the gripper motor position (0..100 %).
     CHECK on the robot: fully open must read ~0 and fully closed ~1 (sim scale: 0.25 = 75 % open)."""

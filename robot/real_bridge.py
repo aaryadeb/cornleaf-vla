@@ -172,6 +172,11 @@ try:
         if stale:
             reason = "stale input: %s" % stale
             break
+        # Arm fault (e.g. a joint following error when pushing on the stalk): the arm is frozen, stop now
+        fault = kr.arm_fault()
+        if fault:
+            reason = "ARM FAULT: " + fault
+            break
         with LOCK:
             a = SHARED["action"]
         if a is None:                            # first action not there yet (first inference is slow)
@@ -236,6 +241,8 @@ try:
         rate.sleep()
 except KeyboardInterrupt:
     reason = "Ctrl-C"
+except Exception as e:                           # e.g. a gripper command refused by a faulted arm: keep the log
+    reason = "ERROR: %r" % e
 finally:
     SHARED["running"] = False
     if args.execute:

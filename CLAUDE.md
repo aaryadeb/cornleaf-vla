@@ -152,8 +152,14 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   One J5 following-error fault while holding a leaf (cleared with `rosservice call /my_gen3_lite/base/clear_faults
   "{}"`). Spinel aim reference: `robot/reference_frames/real_spinel_start39_2026-12-18_aligned.png`. Next idea
   (Aarya, later): recovery demos (sim + SpaceMouse) and DAgger-style corrections, with the wrist wedge.
+- **Real session 2026-12-21 (`docs/ROBOT_SESSION_2026-12-21_run10_vs_run9.md`): run 10 (real ~75 %) vs run 9 on the
+  same 3 plant poses: run 10 0/6 and never commanded a close, run 9 2/6.** Cause (`robot/tools/chunk_probe.py`): at
+  hover moments the close is planned ~1 s ahead (chunk step 18-45; only 0-14 run), re-planned every 15 steps, so it
+  never arrives; the real demos pause ~0.8 s still before the close, and more real weight moves the planned close
+  later. Recording itself is correct. New demos: close without pausing; check new checkpoints with chunk_probe.py.
+  `real_bridge.py` now stops on arm faults (`kortex_ros.arm_fault()`) and always saves its log. Tools in `robot/tools/`.
 - **Robot PC: resume here** with "State at the end of the session / resume here" in
-  `docs/ROBOT_SESSION_2026-12-18_run9_latch.md`.
+  `docs/ROBOT_SESSION_2026-12-21_run10_vs_run9.md`.
 
 ## Results and plan files
 - **`C:/Claude Code/RESULTS.md`**: every ACT and SmolVLA run with dataset, hyperparameters, LRs, loss and eval results. Add each new run there (one row) when its evals finish.
