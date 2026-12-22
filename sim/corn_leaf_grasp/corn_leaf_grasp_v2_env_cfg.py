@@ -209,8 +209,11 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
     # Position measured on the real robot (2026-12-02): lens plate 65 mm to the side (EE x) of the plane through
     # both fingers, 50 mm behind the palm face and 130 mm behind the closed fingertips.
     # From the USD meshes (EE frame): palm face z = 0.078 -> 0.028; closed fingertip z = 0.157 -> 0.027. Use 0.028.
-    # TODO check the side (+x or -x) against a real D435 frame.
-    wrist_cam_pos: tuple = (0.065, 0.0, 0.028)
+    # Corrected 2026-12-21 from real frames (robot/tools/fit_wrist_cam.py: Kinova's gripper meshes fitted to an open and
+    # a closed gripper frame, 12 deg wedge). The D435 housing is centred on the finger plane, but its COLOUR lens sits
+    # ~32 mm to one side (EE -y = image right), so the real fingertips close LEFT of the image centre. Fits: y -29.5
+    # (open) / -32.3 (closed) mm, x 53-58 mm, z 31-34 mm. Until then this was (0.065, 0.0, 0.028) (tips in the middle).
+    wrist_cam_pos: tuple = (0.055, -0.031, 0.031)
     wrist_camera: TiledCameraCfg = TiledCameraCfg(
         prim_path="/World/envs/env_.*/Robot/pagbot/kinova_arm_end_effector_link/wrist_cam_v2",
         update_period=0.0,

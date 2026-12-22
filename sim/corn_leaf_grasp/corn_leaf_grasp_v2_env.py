@@ -158,7 +158,7 @@ class CornLeafGraspV2Env(DirectRLEnv):
 
         # D435 body (visual only, no collision), 90 x 25 x 25 mm, sitting just behind the wrist camera lens.
         # Same rotation as the camera; the camera looks along EE +z, so "behind" is 0.0135 m back along EE z.
-        cam_x, cam_y, cam_z = self.cfg.wrist_cam_pos
+        cam_x, _, cam_z = self.cfg.wrist_cam_pos
         d435_cfg = sim_utils.CuboidCfg(
             size=(0.090, 0.025, 0.025),
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.15, 0.15, 0.15), roughness=0.5),
@@ -166,7 +166,7 @@ class CornLeafGraspV2Env(DirectRLEnv):
         d435_cfg.func(
             "/World/envs/env_.*/Robot/pagbot/kinova_arm_end_effector_link/D435_visual",
             d435_cfg,
-            translation=(cam_x, cam_y, cam_z - 0.0135),
+            translation=(cam_x, 0.0, cam_z - 0.0135),   # housing centred on the finger plane; only the colour lens is off-centre
             orientation=(0.0, 0.7071, -0.7071, 0.0),
         )
 
