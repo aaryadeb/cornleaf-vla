@@ -374,6 +374,21 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   `robot/checkpoint_cotrain75_s2_10k.sha256`; 005000 kept). Loss s1 5k 0.045 / 15k 0.024 (run 9 0.052 / 0.027),
   s2 5k 0.022 / 10k 0.017 (run 9 0.026 / 0.021): lower, as expected with more real repeats; no sim eval (not needed
   per the plan). Loads in `policy_server.py --resize 512 384 --latch 3`. Next: real test interleaved with run 9.
+- **Sim cameras matched to the real robot as of 2026-12-21 (Windows):** (1) wrist: 530d610's lens position
+  `wrist_cam_pos` (0.055, -0.031, 0.031) copied into Isaac Lab (env + cfg backups `.bak_2026-12-21`; Isaac Lab had no
+  other edits); render check: closed fingertips meet left of centre as in `real_wrist_start39_2026-12-21_wedge12_closed.png`
+  (sim pads ~15 px lower), tilt 12 = the real wedge. (2) **Scene: env default aim refitted to the permanent mount**
+  (`real_spinel_start39_2026-12-21_newmount.png`; cfg backup `.bak_2026-12-21b`): yaw 19.5, pitch 19.25, roll 0, eye
+  unchanged, target (0.7099, 0.4651, 0.6397); fitted on the arm + gripper only, IoU 0.82 (old aim 0.06). Tools:
+  `scripts/corn_v2/camera_fit_render.py` (Isaac: one 140 deg render + instance segmentation; `--check y p r` renders
+  the normal camera) and `camera_fit_scene.py` (lerobot061: a new aim with a fixed eye is a pure rotation, so all
+  candidates are resampled from the one render; verified vs a true render, 1.4/255). Sheets
+  `outputs/corn_v2/camera_fit_2026-12-21/side_by_side_{scene,wrist}.png`. Pinhole fit to a barrel-distorted lens: the
+  10 deg yaw gap vs the measured 30 may be partly distortion. **Plan (Aarya):** calibrate the Spinel later, then refit
+  through the lens model and add the distortion to sim renders (wider pinhole render + cv2 warp, in the re-render and
+  in evals; real images untouched); real demos will be re-recorded with this mount. No re-render / training until
+  Aarya approves. **Evals of run 9 / run 10 (and older)** need their training aim: set `scene_camera_target` back to
+  (0.6525, 0.6306, 0.5856) (and `wrist_cam_pos` (0.065, 0, 0.028), wrist tilt 0) for those.
 - **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.

@@ -253,7 +253,11 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
         ),
     )
     scene_camera_eye: tuple = (-0.18, 0.15, 0.31)
-    scene_camera_target: tuple = (0.6525, 0.6306, 0.5856)   # eye + unit vector at yaw 30, pitch 16
+    # Aim refitted 2026-12-21 to the permanent mount (robot/reference_frames/real_spinel_start39_2026-12-21_newmount.png,
+    # arm at #39, gripper 75% open): yaw 19.5, pitch 19.25, roll 0, eye unchanged; fitted on the arm + gripper only
+    # (scripts/corn_v2/camera_fit_scene.py, IoU 0.82). Pinhole fit to a barrel-distorted lens: refit after calibrating.
+    # 2026-12-17 to 12-21 (run 9 / run 10 data): target (0.6525, 0.6306, 0.5856) = yaw 30, pitch 16.
+    scene_camera_target: tuple = (0.7099, 0.4651, 0.6397)   # eye + unit vector at yaw 19.5, pitch 19.25
 
     # Target leaf: the lowest (or highest, per instruction) leaf whose mid-blade point is within reach (metres). Leaf_002's mid-blade sits ~0.39 m
     # high and grasping it makes the arm hit the Jackal, so the minimum height excludes it.
