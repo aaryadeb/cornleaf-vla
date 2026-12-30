@@ -392,13 +392,19 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
 - **Current plan = "Next round" section (2026-12-22) of the recipe doc** (WfugmLFJfRtZiNcCDj6HrB): calibrate Spinel + lock
   camera settings -> ~120 clean real demos (10 held out) -> sim distortion / jitter / background / randomization +
   re-render -> train 50 % real with augmentation -> real test -> two correction rounds.
-- **Spinel calibration tools (2026-12-29, tested on synthetic photos only, not yet on the real camera):**
-  `docs/checkerboard_letter_9x6_25mm.pdf` (from `robot/make_checkerboard.py`; print Letter, 100 %),
-  `robot/spinel_capture.py` (robot PC, saves photos by itself, preview http://localhost:8090, photos in
-  `robot/calib_spinel/`, gitignored), `robot/spinel_calibrate.py` (standard vs fisheye model, picks the better on left-out
-  photos -> `robot/spinel_calib.json` + `_check.png`; OpenCV 4.2 and 4.13). Then on Windows refit the sim aim through
-  the lens: `camera_fit_scene.py --calib "C:/Claude Code/robot/spinel_calib.json"` (backup `.bak_2026-12-29`; without
-  --calib unchanged). Mount not moved since 2026-12-21 (Aarya). Real images stay raw; the distortion goes into the sim.
+- **Spinel calibrated on the real camera (robot PC, 2026-12-29):** 59 photos, PASS, `robot/spinel_calib.json` (fisheye with
+  k1 only; the standard and full fisheye models fold back at the image corners), 0.32 px on left-out photos, FOV
+  90.9 x 64.1 deg (sim pinhole 94 x 77.6). No board corner lies > 308 px from the centre: the far corners are extrapolated.
+  Tools: `robot/make_checkerboard.py`, `robot/spinel_capture.py` (hand-held board: `--still_px 2 --still_s 0.3`),
+  `robot/spinel_calibrate.py`. The lens numbers survive moving the camera; redo only if the lens itself is turned.
+- **Camera mount secured 2026-12-29 (after the calibration), aim changed:** at #39 vs the 12-21 reference the gripper
+  is 20 px left / 5 px low and arm + room are both rolled ~3 deg. New reference:
+  `robot/reference_frames/real_spinel_start39_2026-12-29_secured.png` (door closed, no plant). Lens position
+  checked by Aarya after securing: within 1 cm of the sim eye (-0.18, 0.15, 0.31), so the eye stays. Do not move the camera.
+- **NEXT (Windows): refit the sim aim through the lens:** `camera_fit_scene.py --real <new reference> --calib "C:/Claude
+  Code/robot/spinel_calib.json" --window 425 40 615 320` (gripper tip now at x 440, outside the default window; right of
+  x 615 the dark image corner is taken for the arm). Expect a roll: the env's
+  eye/target aim cannot hold one, so it has to be set as a rotation. Real images stay raw; the distortion goes into the sim.
 - **Older NEXT (Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
