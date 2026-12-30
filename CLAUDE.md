@@ -421,8 +421,15 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   0210 and 0275, no_success twice), dataset `lerobot/cornleaf_v2_sim_512_start39_calib` (repo_id `aarya/cornleaf_v2_sim_512_start39_calib`),
   115,200 frames, 271 highest / 247 lowest, new wording, 1.1 GB. Contract replay worst 0.07 cm PASS. Checked: actions equal the npz in all
   518, 60/60 random video frames match their source, darkest frame 44, brightest 223, 518 different looks, leaves green. Sheet
-  `outputs/corn_v2/rerender_start39_calib/sheet.png`. `scripted_expert.py --real_lens` (evals) is
-  written but not run yet: test it before the first eval.
+  `outputs/corn_v2/rerender_start39_calib/sheet.png`. `scripted_expert.py --real_lens` (evals)
+  tested 2026-12-30: pictures equal the re-render's for the same demo (median diff < 1/255), policy eval runs, black cameras are caught at
+  startup (`BLACK_RUN`: start again) and a rollout with a black frame is not counted. Evals of the shifted-set policies: `--real_lens
+  --real_limits --start_joints_deg <#39>` and the default wrist tilt 12.
+- **Held-out check (2026-12-30): `scripts/corn_v2/heldout_check.py --policy <pretrained_model> [...] --demos <files>`** (lerobot061, ~25 s per
+  checkpoint and 6 demos): plays back real demos, compares the predicted chunks with the operator (cm off the path, does it close in time).
+  Keep the 10 held-out demos out of the training set (`to_lerobot.py --exclude`). Tried on old demos (mostly training data): run 9 0.7 cm
+  off path, no close 1/18; run 10 no close 6/18 (never closed on the robot); run 6 (sim only) 3.9 cm; wrong instruction 2.1 cm.
+  A bad score means do not deploy; a good one proves nothing about grasping.
 - **Overnight chain:** `bash scripts/corn_v2/rerender_start39_calib.sh` (restartable; `smoke N` = test mode) -> `rerender_start39_calib/`,
   `lerobot/cornleaf_v2_sim_512_start39_calib`, log `outputs/corn_v2/rerender_start39_calib_chain.log`. 28 s per episode, 76 MB each;
   two processes at once are only ~15 % faster and leave < 4 GB RAM.

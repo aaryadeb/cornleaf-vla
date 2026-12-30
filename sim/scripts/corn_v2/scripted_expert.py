@@ -306,6 +306,7 @@ def probe(start, pre, grasp, quat, n1, n2, n3):
 
 
 policy_conn = None
+black_seen = False                                # policy evals: a black camera frame was sent to the policy
 if args_cli.policy_port:
     from multiprocessing.connection import Client
     policy_conn = Client(("localhost", args_cli.policy_port), authkey=b"cornleaf")
@@ -321,7 +322,10 @@ def camera_frames():
 def policy_action(obs):
     """Ask the policy server for the action at this step. Arrays travel as raw bytes (the two Python envs have
     different numpy versions, so no pickled numpy arrays)."""
+    global black_seen
     wrist, scene = camera_frames()
+    if min(wrist.mean(), scene.mean()) < BLACK_MEAN:
+        black_seen = True                         # the policy is blind here: this rollout does not count
     policy_conn.send({
         "wrist": wrist.tobytes(),
         "scene": scene.tobytes(),
@@ -332,6 +336,23 @@ def policy_action(obs):
     action = torch.tensor(np.frombuffer(policy_conn.recv(), dtype=np.float32).copy(), device=dev)
     action[3:7] = normalize(action[3:7])          # the network's quaternion is not exactly unit length
     return action.unsqueeze(0)
+
+
+# About 1 Isaac run in 10 has one camera black from start to end (as rerender_demos.py): find out before anything counts.
+if args_cli.real_lens:
+    obs, _ = env.reset()
+    hold = torch.cat([obs["policy"][0, 7:14], torch.tensor([raw_env.cfg.gripper_start], device=dev)]).unsqueeze(0)
+    low = []
+    for t in range(45):
+        obs, _, _, _, _ = env.step(hold)
+        if t >= 15:
+            low.append(min(float(f.mean()) for f in camera_frames()))
+    print(f"[EXPERT] startup check: darkest camera frame {min(low):.0f}", flush=True)
+    if min(low) < BLACK_MEAN:
+        print("[EXPERT] BLACK_RUN: start this command again", flush=True)
+        env.close()
+        simulation_app.close()
+        sys.exit(0)
 
 
 def new_buffer():
@@ -427,6 +448,7 @@ for attempt in range(args_cli.attempts):
     if args_cli.post_hold:
         raw_env.cfg.success_terminates = False    # keep the episode running past success (probes above need True)
     if policy_conn is not None:
+        black_seen = False
         policy_conn.send("reset")                 # clear the policy's action queue
         print(f"[EVAL] attempt {attempt}: policy {policy_conn.recv()}")
     for step in range(MAX_STEPS):
@@ -472,6 +494,11 @@ for attempt in range(args_cli.attempts):
             if closed_steps > 90:
                 break
     raw_env.cfg.success_terminates = True
+    if black_seen:
+        n_planned -= 1
+        fail_reasons["black_frame"] = fail_reasons.get("black_frame", 0) + 1
+        print(f"[EXPERT] attempt {attempt}: black camera frame, attempt not counted")
+        continue
 
     if success:
         n_success += 1
