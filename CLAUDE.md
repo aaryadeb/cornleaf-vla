@@ -401,10 +401,25 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   is 20 px left / 5 px low and arm + room are both rolled ~3 deg. New reference:
   `robot/reference_frames/real_spinel_start39_2026-12-29_secured.png` (door closed, no plant). Lens position
   checked by Aarya after securing: within 1 cm of the sim eye (-0.18, 0.15, 0.31), so the eye stays. Do not move the camera.
-- **NEXT (Windows): refit the sim aim through the lens:** `camera_fit_scene.py --real <new reference> --calib "C:/Claude
-  Code/robot/spinel_calib.json" --window 425 40 615 320` (gripper tip now at x 440, outside the default window; right of
-  x 615 the dark image corner is taken for the arm). Expect a roll: the env's
-  eye/target aim cannot hold one, so it has to be set as a rotation. Real images stay raw; the distortion goes into the sim.
+- **Sim cameras = the real ones, through the real lenses (Windows, 2026-12-29; plan `docs/PLAN_sim_rerender_2026-12-29.md`):**
+  `scripts/corn_v2/real_cameras.py`, switched on with `--real_lens` in `rerender_demos.py` and `scripted_expert.py` (evals of
+  checkpoints trained on data from here on NEED it; without the flag everything is as before, env cfg untouched).
+  Scene camera refitted in position AND angle: eye **(-0.170, 0.156, 0.261)**, yaw 12.3 / pitch 27.0 / roll 3.1
+  (`camera_fit_pose.py` on meshes from `dump_scene.py`). The lens is ~5 cm LOWER relative to the arm than the taped z 0.31: turning
+  alone leaves the arm 12 px off (roll 10 to compensate), moved it is 1 px median / 3 px at 90 %. Checks: pitch / roll from the
+  door edges 27.1 / 2.8; the 12-21 photo fitted alone gives the same eye within 1 cm. Likely the real arm base sits ~5 cm higher above the
+  floor than in the sim (0.234 m): to be measured by Aarya. The sim's left fingertip is bent ~0.6 rad too far when open (mimic
+  coupling; physics, not touched).
+- **Random looks (`--randomize SEED`, `real_cameras.Look.draw`, saved as json `look` in each npz):** camera jitter, sun, ambient (room)
+  light 0.7-2.2, sky, ground, per-leaf tint (hue +/- 8 deg, stays green), arm grey 0.05-0.8 (real arm is dark in the Spinel, the
+  white sim arm vanished against white skies). Sky emission has no effect in this render mode; ambient light sets the brightness.
+- **Full re-render started 2026-12-29 23:32 (Aarya approved); no training until Aarya approves.** `scripted_expert.py --real_lens` (evals) is
+  written but not run yet: test it before the first eval.
+- **Overnight chain:** `bash scripts/corn_v2/rerender_start39_calib.sh` (restartable; `smoke N` = test mode) -> `rerender_start39_calib/`,
+  `lerobot/cornleaf_v2_sim_512_start39_calib`, log `outputs/corn_v2/rerender_start39_calib_chain.log`. 28 s per episode, 76 MB each;
+  two processes at once are only ~15 % faster and leave < 4 GB RAM.
+  Black cameras: about 1 Isaac run in 10 starts with one camera black for good; `rerender_demos.py` checks at startup, quits with
+  `BLACK_RUN`, and the chain starts it again.
 - **Older NEXT (Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.

@@ -42,6 +42,8 @@ parser.add_argument("--normal_offset", type=float, default=0.0,
                     help="test only: shift the grasp point this far (m) along the blade normal, towards one finger")
 parser.add_argument("--d_pad", type=float, default=0.150,
                     help="m from the EE frame to where the leaf is placed between the fingers, along the gripper axis")
+parser.add_argument("--real_lens", action="store_true",
+                    help="cameras as in the data re-rendered from 2026-12-29 on (real_cameras.py): use it to evaluate checkpoints trained on that data")
 parser.add_argument("--policy_port", type=int, default=0,
                     help="evaluation: run the policy served by policy_server.py on this port instead of the expert plan "
                          "(the expert probe still picks the target leaf, so only reachable poses are counted)")
@@ -56,6 +58,7 @@ simulation_app = app_launcher.app
 
 # ── imports after sim launch ──────────────────────────────────────────────────
 import os
+import sys
 
 import gymnasium as gym
 import numpy as np
@@ -120,8 +123,15 @@ if args_cli.gripper_start is not None:
     jp["kinova_arm_left_finger_tip_joint"], jp["kinova_arm_right_finger_tip_joint"] = 0.676 * base, -0.676 * base
 if args_cli.plant_usd:
     env_cfg.corn_plant.spawn.usd_path = args_cli.plant_usd
+if args_cli.real_lens:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import real_cameras as rc
+    rc.setup(env_cfg)
 env = gym.make("Isaac-CornLeafGrasp-v2", cfg=env_cfg)
 raw_env = env.unwrapped
+if args_cli.real_lens:
+    rc.Look(raw_env)                        # aims the scene camera at the fitted pose
+    print(f"[EXPERT] real lenses, scene camera eye {rc.SCENE_EYE} aim {rc.SCENE_AIM}", flush=True)
 dev = raw_env.device
 
 
@@ -301,15 +311,23 @@ if args_cli.policy_port:
     policy_conn = Client(("localhost", args_cli.policy_port), authkey=b"cornleaf")
 
 
+def camera_frames():
+    """This step's wrist and scene picture."""
+    if args_cli.real_lens:
+        return rc.frames(raw_env)
+    return [c.data.output["rgb"][0, :, :, :3].cpu().numpy() for c in (raw_env.wrist_camera, raw_env.scene_camera)]
+
+
 def policy_action(obs):
     """Ask the policy server for the action at this step. Arrays travel as raw bytes (the two Python envs have
     different numpy versions, so no pickled numpy arrays)."""
+    wrist, scene = camera_frames()
     policy_conn.send({
-        "wrist": raw_env.wrist_camera.data.output["rgb"][0, :, :, :3].cpu().numpy().tobytes(),
-        "scene": raw_env.scene_camera.data.output["rgb"][0, :, :, :3].cpu().numpy().tobytes(),
+        "wrist": wrist.tobytes(),
+        "scene": scene.tobytes(),
         "state": obs["policy"][0].cpu().numpy().astype(np.float32).tobytes(),
         "task": raw_env.instructions[0],
-        "image_shape": tuple(raw_env.wrist_camera.data.output["rgb"].shape[1:3]) + (3,),   # (H, W, 3), same for both cameras
+        "image_shape": tuple(int(n) for n in wrist.shape),   # (H, W, 3), same for both cameras
     })
     action = torch.tensor(np.frombuffer(policy_conn.recv(), dtype=np.float32).copy(), device=dev)
     action[3:7] = normalize(action[3:7])          # the network's quaternion is not exactly unit length
@@ -420,8 +438,9 @@ for attempt in range(args_cli.attempts):
             action = command(step, start, pre, grasp, quat, n1, n2, n3, noise=True)
 
         if args_cli.record:
-            buf["wrist"].append(raw_env.wrist_camera.data.output["rgb"][0, :, :, :3].cpu().numpy())
-            buf["scene"].append(raw_env.scene_camera.data.output["rgb"][0, :, :, :3].cpu().numpy())
+            wrist_frame, scene_frame = camera_frames()
+            buf["wrist"].append(wrist_frame)
+            buf["scene"].append(scene_frame)
             buf["state"].append(obs["policy"][0].cpu().numpy())
             buf["action"].append(action[0].cpu().numpy())
         obs, _, terminated, truncated, _ = env.step(action)
