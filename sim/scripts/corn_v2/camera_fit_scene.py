@@ -5,7 +5,8 @@ Run with the lerobot061 python after camera_fit_render.py made the wide render.
 The eye is fixed, so a new aim is a pure rotation: each candidate's 94 deg pinhole image is resampled from the one wide
 (140 deg) render. Real mask = arm pixels darker than the wall (gray < --thresh) inside a window around the gripper and
 upper arm; sim mask = segmentation ids of the Kinova links + the arm base. Score = IoU inside the window.
-The real Spinel has barrel distortion, the sim camera is a pinhole: expect a few-pixel residual near the edges.
+The real Spinel has barrel distortion. Without --calib the candidate camera is a 94 deg pinhole (a few-pixel residual
+near the edges). With --calib robot/spinel_calib.json (robot/spinel_calibrate.py) it has the measured lens.
 """
 import argparse
 import json
@@ -20,6 +21,7 @@ p.add_argument("--real", default="C:/Claude Code/robot/reference_frames/real_spi
 p.add_argument("--thresh", type=int, default=150)
 p.add_argument("--window", type=int, nargs=4, default=(450, 40, 640, 320), help="x0 y0 x1 y1 in the 640x480 real frame")
 p.add_argument("--out", default="C:/IsaacLab/outputs/corn_v2/camera_fit_2026-12-21/fit_scene")
+p.add_argument("--calib", default="", help="robot/spinel_calib.json: use the measured lens instead of the pinhole")
 args = p.parse_args()
 
 W, H, FOV = 640, 480, 94.0          # real Spinel stream; sim uses the same 94 deg pinhole (rendered at 512x384)
@@ -47,10 +49,22 @@ R_wide = rot(*d["aim"])
 # Rays of every real pixel in camera coords (forward, left, up)
 u, v = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
 rays = np.stack([np.full_like(u, F), -(u - W / 2), -(v - H / 2)], -1)
+if args.calib:
+    lens = json.load(open(args.calib))
+    assert (lens["width"], lens["height"]) == (W, H)
+    uv = np.stack([u - 0.5, v - 0.5], -1).reshape(-1, 1, 2)       # OpenCV: pixel centres at whole numbers
+    K, D = np.array(lens["K"]), np.array(lens["dist"])
+    if lens["model"] == "fisheye":
+        xy = cv2.fisheye.undistortPoints(uv, K, D)
+    else:
+        xy = cv2.undistortPointsIter(uv, K, D, None, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 200, 1e-10))
+    xy = xy.reshape(H, W, 2)
+    rays = np.stack([np.ones((H, W)), -xy[..., 0], -xy[..., 1]], -1)
+    print(f"lens: {lens['model']}, {lens['hfov_deg']} x {lens['vfov_deg']} deg, calibration pass {lens['pass']}")
 
 
-def resample(img, aim, interp=cv2.INTER_NEAREST):
-    """The candidate camera's 640x480 view, resampled from the wide render."""
+def resample(img, aim, interp=cv2.INTER_NEAREST, rays=rays):
+    """The candidate camera's 640x480 view (or the part given by rays), resampled from the wide render."""
     c = rays @ (R_wide.T @ rot(*aim)).T           # candidate cam -> world -> wide cam
     mx = (WW / 2 - FW * c[..., 1] / c[..., 0]).astype(np.float32)
     my = (HW / 2 - FW * c[..., 2] / c[..., 0]).astype(np.float32)
@@ -66,9 +80,12 @@ real_mask = (gray < args.thresh) & win
 real_mask = cv2.morphologyEx(real_mask.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
 
 
+rays_win, real_win = rays[y0:y1, x0:x1], real_mask[y0:y1, x0:x1]      # only the window counts (4x faster)
+
+
 def score(aim):
-    m = (resample(sim_mask_wide, aim) > 0) & win
-    return (m & real_mask).sum() / max(1, (m | real_mask).sum())
+    m = resample(sim_mask_wide, aim, rays=rays_win) > 0
+    return (m & real_win).sum() / max(1, (m | real_win).sum())
 
 
 def search(center, half, step):

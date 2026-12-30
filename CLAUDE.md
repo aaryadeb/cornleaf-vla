@@ -389,7 +389,17 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   in evals; real images untouched); real demos will be re-recorded with this mount. No re-render / training until
   Aarya approves. **Evals of run 9 / run 10 (and older)** need their training aim: set `scene_camera_target` back to
   (0.6525, 0.6306, 0.5856) (and `wrist_cam_pos` (0.065, 0, 0.028), wrist tilt 0) for those.
-- **NEXT (resume here, Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
+- **Current plan = "Next round" section (2026-12-22) of the recipe doc** (WfugmLFJfRtZiNcCDj6HrB): calibrate Spinel + lock
+  camera settings -> ~120 clean real demos (10 held out) -> sim distortion / jitter / background / randomization +
+  re-render -> train 50 % real with augmentation -> real test -> two correction rounds.
+- **Spinel calibration tools (2026-12-29, tested on synthetic photos only, not yet on the real camera):**
+  `docs/checkerboard_letter_9x6_25mm.pdf` (from `robot/make_checkerboard.py`; print Letter, 100 %),
+  `robot/spinel_capture.py` (robot PC, saves photos by itself, preview http://localhost:8090, photos in
+  `robot/calib_spinel/`, gitignored), `robot/spinel_calibrate.py` (standard vs fisheye model, picks the better on left-out
+  photos -> `robot/spinel_calib.json` + `_check.png`; OpenCV 4.2 and 4.13). Then on Windows refit the sim aim through
+  the lens: `camera_fit_scene.py --calib "C:/Claude Code/robot/spinel_calib.json"` (backup `.bak_2026-12-29`; without
+  --calib unchanged). Mount not moved since 2026-12-21 (Aarya). Real images stay raw; the distortion goes into the sim.
+- **Older NEXT (Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.
 - Older NEXT: help with the real-robot steps (frame check = run `sim_fk_check.py` on the `real_poses.json` Aarya pushes, commit `frame_calib.json`).

@@ -11,3 +11,4 @@ __pycache__/
 robot/logs/
 .claude/settings.local.json
 checkpoints/
+robot/calib_spinel/
