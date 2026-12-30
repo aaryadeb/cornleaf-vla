@@ -410,10 +410,18 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   door edges 27.1 / 2.8; the 12-21 photo fitted alone gives the same eye within 1 cm. Likely the real arm base sits ~5 cm higher above the
   floor than in the sim (0.234 m): to be measured by Aarya. The sim's left fingertip is bent ~0.6 rad too far when open (mimic
   coupling; physics, not touched).
+- **Train on the SHIFTED sim set only (Aarya, 2026-12-30): `lerobot/cornleaf_v2_sim_512_start39_calib_shift7`** (repo_id
+  `aarya/cornleaf_v2_sim_512_start39_calib_shift7`), made with `scripts/corn_v2/shift_actions.py --frames 7`: target pose at t = recorded
+  one at t + 7, gripper / state / videos unchanged, action statistics redone. Reason: targets lead the arm by 10 frames in the 97 real demos
+  but by 3 in the sim (measured on all episodes, not 0 as the plan assumed), so 7 and not 10. The contract replay needs the unshifted set (kept).
 - **Random looks (`--randomize SEED`, `real_cameras.Look.draw`, saved as json `look` in each npz):** camera jitter, sun, ambient (room)
   light 0.7-2.2, sky, ground, per-leaf tint (hue +/- 8 deg, stays green), arm grey 0.05-0.8 (real arm is dark in the Spinel, the
   white sim arm vanished against white skies). Sky emission has no effect in this render mode; ambient light sets the brightness.
-- **Full re-render started 2026-12-29 23:32 (Aarya approved); no training until Aarya approves.** `scripted_expert.py --real_lens` (evals) is
+- **Full re-render done 2026-12-30 05:55 (Aarya approved the render; no training until Aarya approves):** 518/520 episodes (dropped: scripted
+  0210 and 0275, no_success twice), dataset `lerobot/cornleaf_v2_sim_512_start39_calib` (repo_id `aarya/cornleaf_v2_sim_512_start39_calib`),
+  115,200 frames, 271 highest / 247 lowest, new wording, 1.1 GB. Contract replay worst 0.07 cm PASS. Checked: actions equal the npz in all
+  518, 60/60 random video frames match their source, darkest frame 44, brightest 223, 518 different looks, leaves green. Sheet
+  `outputs/corn_v2/rerender_start39_calib/sheet.png`. `scripted_expert.py --real_lens` (evals) is
   written but not run yet: test it before the first eval.
 - **Overnight chain:** `bash scripts/corn_v2/rerender_start39_calib.sh` (restartable; `smoke N` = test mode) -> `rerender_start39_calib/`,
   `lerobot/cornleaf_v2_sim_512_start39_calib`, log `outputs/corn_v2/rerender_start39_calib_chain.log`. 28 s per episode, 76 MB each;

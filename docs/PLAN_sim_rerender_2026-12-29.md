@@ -66,6 +66,8 @@ Recordings to replay (520 demos from start #39): `scripted_demos_start39`, `tran
   real ones by 0.33 s. Fix at conversion: sim pose action at frame t = recorded pose action at t + 10 (last one repeated),
   gripper column unchanged. It changes the action labels of the dataset: **ask Aarya first**, and keep an unshifted
   copy, because the open-loop contract replay only works on the unshifted actions.
+  **Done 2026-12-30 with a shift of 7, not 10 (Aarya approved):** the sim EE is not on the target at once, it follows 3 frames
+  later (measured on all 518 episodes; real 10). Copy: `cornleaf_v2_sim_512_start39_calib_shift7`, made by `shift_actions.py`.
 - **Real plant size:** Aarya still has to measure the leaf heights (sim bands: low 0.16-0.37 m, high 0.42-0.72 m, EE z at
   the grasp in the arm base frame, which is 0.184 m above the Jackal's `base_link`).
 - More demos than the 520: a later decision.
