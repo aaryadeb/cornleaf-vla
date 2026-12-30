@@ -5,14 +5,16 @@
     python3 robot/spinel_calibrate.py --views robot/calib_spinel/20261230_140000
 
 Works with OpenCV 4.2 (robot PC) and newer (Windows, lerobot061 env); no ROS.
-Fits two lens models and compares them on photos left out of the fit (5 folds):
+Fits three lens models and compares them on photos left out of the fit (5 folds):
   standard: cv2.calibrateCamera (k1 k2 p1 p2 k3)       fisheye: cv2.fisheye.calibrate (k1..k4)
+  fisheye_k1: the same fisheye with only k1 (k2..k4 = 0): cannot fold back when the image corners have no photos
 The better one goes to robot/spinel_calib.json. Look at the check picture: the door and wall edges must become straight.
 """
 import argparse
 import glob
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 os.environ["OPENCV_OPENCL_RUNTIME"] = "disabled"      # the CPU is enough, and it avoids OpenCL driver messages
 import cv2
@@ -36,14 +38,13 @@ if not folder:
 obj = np.zeros((54, 1, 3), np.float64)
 obj[:, 0, :2] = np.mgrid[0:9, 0:6].T.reshape(-1, 2) * args.square_mm / 1000.0
 
-names, pts = [], []
-size = None
-for f in sorted(glob.glob(os.path.join(folder, "view_*.png"))):
+MODELS = ("standard", "fisheye", "fisheye_k1")
+pool = ThreadPoolExecutor(max(1, (os.cpu_count() or 2) - 1))       # OpenCV releases the GIL, so threads run in parallel
+
+
+def find_board(f):
+    """Image size and the 54 corners (None if not found) of one photo."""
     gray = cv2.imread(f, cv2.IMREAD_GRAYSCALE)
-    if size is None:
-        size = (gray.shape[1], gray.shape[0])
-    if (gray.shape[1], gray.shape[0]) != size:
-        raise SystemExit("photos have different sizes: " + f)
     ok, c = cv2.findChessboardCornersSB(gray, BOARD, flags=cv2.CALIB_CB_NORMALIZE_IMAGE + cv2.CALIB_CB_ACCURACY)
     if not ok:                                              # OpenCV 4.2 misses some boards: use the classic finder
         ok, c = cv2.findChessboardCorners(gray, BOARD, flags=cv2.CALIB_CB_ADAPTIVE_THRESH + cv2.CALIB_CB_NORMALIZE_IMAGE)
@@ -53,7 +54,17 @@ for f in sorted(glob.glob(os.path.join(folder, "view_*.png"))):
             win = int(np.clip(gap / 2 - 1, 2, 7))
             c = cv2.cornerSubPix(gray, c, (win, win), (-1, -1),
                                  (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01))
-    if not ok:
+    return (gray.shape[1], gray.shape[0]), (c if ok else None)
+
+
+names, pts = [], []
+size = None
+files = sorted(glob.glob(os.path.join(folder, "view_*.png")))
+for f, (this_size, c) in zip(files, pool.map(find_board, files)):
+    size = size or this_size
+    if this_size != size:
+        raise SystemExit("photos have different sizes: " + f)
+    if c is None:
         print("  %s: board not found, skipped" % os.path.basename(f))
         continue
     names.append(os.path.basename(f))
@@ -73,10 +84,20 @@ def fit(model, idx):
                                             size, K, None, flags=cv2.CALIB_USE_INTRINSIC_GUESS)
     else:
         flags = cv2.fisheye.CALIB_USE_INTRINSIC_GUESS + cv2.fisheye.CALIB_RECOMPUTE_EXTRINSIC + cv2.fisheye.CALIB_FIX_SKEW
+        if model == "fisheye_k1":
+            flags += cv2.fisheye.CALIB_FIX_K2 + cv2.fisheye.CALIB_FIX_K3 + cv2.fisheye.CALIB_FIX_K4
         _, K, D, _, _ = cv2.fisheye.calibrate([obj.reshape(1, -1, 3)] * len(idx), [pts[i].reshape(1, -1, 2) for i in idx],
                                               size, K, np.zeros((4, 1)), flags=flags,
                                               criteria=(cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 200, 1e-8))
     return K, D.reshape(-1)
+
+
+def try_fit(job):
+    """fit() for the thread pool: returns the OpenCV error instead of raising it."""
+    try:
+        return fit(*job)
+    except cv2.error as e:
+        return e
 
 
 def to_rays(model, K, D, uv):
@@ -124,17 +145,14 @@ def reaches_corners(model, K, D):
     return bool(np.abs(uv.reshape(-1, 2)[-1] - c[-1]).max() < 1.0)      # and the inverse agrees
 
 
-# Drop photos that fit neither lens model (motion blur, bent board)
+# Drop photos that fit no lens model (motion blur, bent board)
 keep = list(range(len(pts)))
 per_model = []
-for model in ("standard", "fisheye"):
-    try:
-        K, D = fit(model, keep)
-        per_model.append([rms(errors(model, K, D, i)[0]) for i in keep])
-    except cv2.error:
-        pass
+for model, res in zip(MODELS, pool.map(try_fit, [(m, keep) for m in MODELS])):
+    if not isinstance(res, cv2.error):
+        per_model.append([rms(errors(model, res[0], res[1], i)[0]) for i in keep])
 if not per_model:
-    raise SystemExit("neither lens model could be fitted: take new photos")
+    raise SystemExit("no lens model could be fitted: take new photos")
 per_view = np.min(per_model, axis=0)
 limit = max(0.5, 3 * np.median(per_view))
 for i in [i for i in keep if per_view[i] > limit]:
@@ -144,19 +162,17 @@ for i in [i for i in keep if per_view[i] > limit]:
 all_uv = np.concatenate([pts[i].reshape(-1, 2) for i in keep])
 far = np.linalg.norm(all_uv - [W / 2, H / 2], axis=1) > 0.4 * W                       # outer part of the image
 results = {}
-for model in ("standard", "fisheye"):
-    try:
-        held = [None] * len(keep)
-        for fold in range(5):                               # fit without every 5th photo, test on those
-            train = [i for j, i in enumerate(keep) if j % 5 != fold]
-            K, D = fit(model, train)
-            for j, i in enumerate(keep):
-                if j % 5 == fold:
-                    held[j] = errors(model, K, D, i)[0]
-        K, D = fit(model, keep)
-    except cv2.error as e:
-        print("%s: fit failed (%s)" % (model, str(e).strip().splitlines()[-1]))
+# Per model: 5 fits without every 5th photo (tested on those), then one with all photos
+photo_sets = [[i for j, i in enumerate(keep) if j % 5 != fold] for fold in range(5)] + [keep]
+fits = list(pool.map(try_fit, [(m, s) for m in MODELS for s in photo_sets]))
+for n, model in enumerate(MODELS):
+    mine = fits[6 * n:6 * n + 6]
+    failed = [x for x in mine if isinstance(x, cv2.error)]
+    if failed:
+        print("%s: fit failed (%s)" % (model, str(failed[0]).strip().splitlines()[-1]))
         continue
+    held = [errors(model, mine[j % 5][0], mine[j % 5][1], i)[0] for j, i in enumerate(keep)]
+    K, D = mine[5]
     held = np.concatenate(held)
     e_all = np.concatenate([errors(model, K, D, i)[0] for i in keep])
     side = to_rays(model, K, D, [[0, K[1, 2]], [W, K[1, 2]], [K[0, 2], 0], [K[0, 2], H]]).reshape(-1, 2)
@@ -165,7 +181,7 @@ for model in ("standard", "fisheye"):
     results[model] = dict(K=K, D=D, fit=rms(e_all), held=rms(held), held_far=rms(held[far]) if far.any() else float("nan"),
                           ok=reaches_corners(model, K, D), hfov=hfov, vfov=vfov)
     r = results[model]
-    print("%-8s fit %.3f px | left-out %.3f px (outer image %.3f) | fx %.1f fy %.1f cx %.1f cy %.1f | FOV %.1f x %.1f deg | "
+    print("%-10s fit %.3f px | left-out %.3f px (outer image %.3f) | fx %.1f fy %.1f cx %.1f cy %.1f | FOV %.1f x %.1f deg | "
           "usable to the corners: %s" % (model, r["fit"], r["held"], r["held_far"], K[0, 0], K[1, 1], K[0, 2], K[1, 2], hfov, vfov,
                                          "yes" if r["ok"] else "NO"))
     print("         distortion", np.round(D, 5).tolist())
@@ -192,7 +208,7 @@ print("RESULT: " + ("PASS" if not problems else "CHECK: " + "; ".join(problems))
 
 json.dump({
     "camera": "Spinel 5M WDR, 640x480 MJPEG, raw frames",
-    "model": best, "width": W, "height": H,
+    "model": best.split("_")[0], "fitted_as": best, "width": W, "height": H,
     "K": K.tolist(), "dist": D.tolist(),
     "hfov_deg": round(float(r["hfov"]), 2), "vfov_deg": round(float(r["vfov"]), 2),
     "fit_rms_px": round(r["fit"], 4), "left_out_rms_px": round(r["held"], 4),
