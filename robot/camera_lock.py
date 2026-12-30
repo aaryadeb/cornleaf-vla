@@ -55,7 +55,7 @@ def d435_client():
 
 def set_auto(cam):
     if cam == "scene":
-        v4l2("-c", "exposure_auto=3", "-c", "white_balance_temperature_auto=1")
+        v4l2("-c", "exposure_auto=3", "-c", "white_balance_temperature_auto=1", "-c", "gain=64")   # 64 = default; auto keeps the last gain
     else:
         d435_client().update_configuration({"enable_auto_exposure": True, "enable_auto_white_balance": True})
 

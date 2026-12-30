@@ -1,0 +1,22 @@
+{
+  "light": "day",
+  "time": "2026-12-30 16:38:03",
+  "scene": {
+    "exposure": 166,
+    "gain": 29,
+    "white_balance": 3650,
+    "auto_brightness": 89.1,
+    "auto_warmth": 0.072,
+    "brightness": 134.5,
+    "warmth": 0.07
+  },
+  "wrist": {
+    "exposure": 83,
+    "gain": 41,
+    "white_balance": 3900,
+    "auto_brightness": 144.8,
+    "auto_warmth": 0.024,
+    "brightness": 119.4,
+    "warmth": 0.032
+  }
+}

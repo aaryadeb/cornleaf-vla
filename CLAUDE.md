@@ -158,7 +158,12 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   never arrives; the real demos pause ~0.8 s still before the close, and more real weight moves the planned close
   later. Recording itself is correct. New demos: close without pausing; check new checkpoints with chunk_probe.py.
   `real_bridge.py` now stops on arm faults (`kortex_ros.arm_fault()`) and always saves its log. Tools in `robot/tools/`.
-- **Robot PC: resume here** with "State at the end of the session / resume here" in
+- **Real demos 2026-12-30 (`docs/REAL_DEMOS_2026-12-30.md`): 137 recorded, 129 usable, 10 of them held out** (12 deg wedge, secured Spinel,
+  #39, projector OFF, cameras on automatic from 0013 on), in `robot/demos/real_start39_wedge12/`, checksums `robot/real_start39_wedge12.sha256`.
+  The note has the leave-out and held-out lists. Recorder simplified: no plant notes, instruction alternates by itself, cameras set to automatic at every
+  start (`camera_lock.py auto` also resets the Spinel gain to 64; auto otherwise keeps the last locked gain and the picture goes dark). A demo
+  left open no longer fills the memory (it did once: ~19 GB of swap files).
+- **Robot PC: resume here:** copy those demos to the USB drive for Windows. Next real test: the checkpoint trained on them. Older state:
   `docs/ROBOT_SESSION_2026-12-21_run10_vs_run9.md`.
 
 ## Results and plan files
@@ -435,6 +440,8 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   two processes at once are only ~15 % faster and leave < 4 GB RAM.
   Black cameras: about 1 Isaac run in 10 starts with one camera black for good; `rerender_demos.py` checks at startup, quits with
   `BLACK_RUN`, and the chain starts it again.
+- **NEXT (Windows): convert the 2026-12-30 real demos** (`docs/REAL_DEMOS_2026-12-30.md`: checksums, `--exclude` list, 10 held-out demos), merge with
+  the shift7 sim set, then ask Aarya before training.
 - **Older NEXT (Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.

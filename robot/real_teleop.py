@@ -15,16 +15,13 @@ Run it in your own terminal (it reads single key presses):
 Needs: arm driver, D435 (rs_camera.launch), Spinel (usb_cam on /scene_cam/image_raw, 640x480), SpaceMouse on USB
 (pip3 install --user hidapi). Base Protection Zone OFF (python3 robot/base_zone.py off), as for the bridge.
 D435 infrared projector OFF (its dots show in the colour image up close; the sim has none): start the D435 with
-enable_depth:=false (the projector only fires while depth streams). Cameras locked: python3 robot/camera_lock.py lock night
+enable_depth:=false (the projector only fires while depth streams). Both cameras on automatic: set at every start.
 
 Keys (terminal):
     Enter   open the gripper fully, move to start pose #39 (joint move), set the gripper 75 % open, start a new demo
-    i       switch the instruction for the next demo (it alternates lowest / highest by itself after each save)
-    1 - 4   the plant was moved to this taped spot (new plant pose)      n   the plant was turned (new plant pose)
-            After one lowest + one highest demo the script moves on to a new pose by itself and tells you to turn the plant.
+            (the instruction alternates lowest / highest by itself after each save; turn the plant after each highest)
     g       toggle the gripper: 75 % open <-> closed
     s       success: stop and save the demo (only press after the leaf was held 1 s, no stalk contact; dry run: never saves)
-            then 1 - 9 = which leaf, counted from the bottom of the plant (0 = not sure)
     d       discard the demo (stops the arm)
     q       quit (stops the arm; an unsaved demo is discarded)
 Puck (operator stands on the robot's RIGHT side, facing the plant, like the sim GUI view; change with --facing_deg):
@@ -38,7 +35,7 @@ Each saved demo is one .npz in --out_dir, 30 Hz, frame t = what the robot saw (i
     action      (T, 8)   EE target xyz 3, quat wxyz 4, gripper 1 (0.25 = 75 % open, 1 = closed), as in sim
     t, kortex_tool_pos, kortex_tool_quat, twist_lin, twist_ang, gripper_reading, joint_margin_deg  (T, ...) real-robot extras
     instruction, fps, start_joints_deg, plant_note, args, real=True, label="success"
-    pose_id (plant pose number), spot (1-4), leaf_from_bottom, light, camera_settings (JSON, from camera_lock.py),
+    light, camera_settings (JSON: "auto", or the locked values from camera_lock.py),
     close_s, pause_before_close_s, hold_s, n_closes (see close_stats)
 Decode a frame: cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)[:, :, ::-1] (RGB).
 """
@@ -93,8 +90,6 @@ parser.add_argument("--instruction", default="lowest", choices=["lowest", "highe
 parser.add_argument("--out_dir", default=os.path.join(HERE, "demos", "real_start39_wedge12"))
 parser.add_argument("--plant_note", default="", help="free text saved with every demo (e.g. plant placement)")
 parser.add_argument("--light", default="", help="lighting name saved with every demo, e.g. night or morning")
-parser.add_argument("--spot", type=int, default=0, help="taped plant spot 1-4 (default: the last saved demo's)")
-parser.add_argument("--pose", type=int, default=0, help="plant pose number (default: continue from the saved demos)")
 parser.add_argument("--hz", type=float, default=30.0)
 parser.add_argument("--max_s", type=float, default=30.0, help="s from the first motion; then the arm holds and you save or discard")
 parser.add_argument("--puck_lin", type=float, default=0.08, help="m/s target speed at full puck deflection")
@@ -243,7 +238,7 @@ def close_stats(actions, state):
     return c / 30.0, still / 30.0, (len(closed) - c) / 30.0, n_closes
 
 
-def save_demo(buf, instruction, plant):
+def save_demo(buf, instruction, cameras):
     actions = np.array(buf["action"])
     moved = np.where(np.abs(actions - actions[0]).max(axis=1) > 1e-6)[0]
     if len(moved) == 0:
@@ -257,7 +252,6 @@ def save_demo(buf, instruction, plant):
     path = os.path.join(args.out_dir, "episode_%04d.npz" % index)
     print("[RECORD] encoding %d frames ..." % (len(actions) - start))
 
-    leaf = plant["leaf"]
     close_s, pause_s, hold_s, n_closes = close_stats(actions[start:], np.array(buf["state"][start:]))
 
     def jpgs(images):
@@ -276,13 +270,11 @@ def save_demo(buf, instruction, plant):
         joint_margin_deg=np.array(buf["margin"][start:]),      # per frame: closest joint's distance to its real limit
         instruction=INSTRUCTIONS[instruction], fps=30, start_joints_deg=np.array(START_39_DEG), plant_note=args.plant_note,
         args=json.dumps(vars(args)), real=True, label="success",
-        pose_id=plant["pose"], spot=plant["spot"], leaf_from_bottom=leaf, light=args.light,
-        camera_settings=json.dumps(plant["cameras"]),
+        light=args.light, camera_settings=json.dumps(cameras),
         close_s=close_s, pause_before_close_s=pause_s, hold_s=hold_s, n_closes=n_closes,
     )
     print("[RECORD] saved %s: %d frames (%.1f s), '%s'" % (path, len(actions) - start, (len(actions) - start) / 30.0, instruction))
-    print("[RECORD] pose %d, spot %d, leaf %d | close at %.1f s, still before it %.1f s, hold %.1f s"
-          % (plant["pose"], plant["spot"], leaf, close_s, pause_s, hold_s))
+    print("[RECORD] close at %.1f s, still before it %.1f s, hold %.1f s" % (close_s, pause_s, hold_s))
     if n_closes != 1:
         print("\a[RECORD] NOTE: %d closes in this demo (want exactly 1)" % n_closes)
     if pause_s > 0.3:
@@ -297,7 +289,7 @@ def save_demo(buf, instruction, plant):
     return True
 
 
-def run_demo(io, instruction, plant):
+def run_demo(io, instruction, cameras):
     """One demo. Returns 'saved', 'discarded' or 'quit'."""
     s, _, _ = sim_state()
     tp, tq = s[7:10].astype(np.float64), quat_normalize(s[10:14])
@@ -321,15 +313,7 @@ def run_demo(io, instruction, plant):
                     print("[TELEOP] dry run: nothing saved (the arm did not move, so it is not a demo)")
                     return "discarded"
                 if key == "s":
-                    print("[TELEOP] which leaf, counted from the bottom? 1-9 (0 = not sure, d = discard)")
-                    answer = ""
-                    while answer not in tuple("0123456789d"):
-                        answer = get_key(timeout=None)
-                    if answer == "d":
-                        print("[TELEOP] demo discarded")
-                        return "discarded"
-                    plant["leaf"] = int(answer)
-                    return "saved" if save_demo(buf, instruction, plant) else "discarded"
+                    return "saved" if save_demo(buf, instruction, cameras) else "discarded"
                 print("[TELEOP] demo discarded")
                 return "quit" if key == "q" else "discarded"
             if key == "g":
@@ -399,6 +383,9 @@ def run_demo(io, instruction, plant):
                 buf[k].append(v)
             if first_motion is None and np.abs(action - buf["action"][0]).max() > 1e-6:
                 first_motion = len(buf["action"]) - 1
+            if first_motion is None and len(buf["action"]) > KEEP_IDLE + 5:   # still waiting: drop the oldest frame, so a
+                for k in buf:                                                 # demo left open cannot fill the memory
+                    buf[k].pop(0)
             if first_motion is not None and (len(buf["action"]) - first_motion) * dt >= args.max_s:
                 holding = True
                 print("[TELEOP] %.0f s limit: arm holds, recording stopped. s = save anyway, d = discard" % args.max_s)
@@ -414,24 +401,23 @@ def run_demo(io, instruction, plant):
 
 
 def saved_demos():
-    """(pose_id, spot, instruction) of every demo already in --out_dir, in order."""
+    """Instruction ("lowest" / "highest") of every demo already in --out_dir, in order."""
     demos = []
     for path in sorted(glob.glob(os.path.join(args.out_dir, "episode_*.npz"))):
         d = np.load(path, allow_pickle=True)
-        demos.append((int(d["pose_id"]), int(d["spot"]), "lowest" if "lowest" in str(d["instruction"]) else "highest"))
+        demos.append("lowest" if "lowest" in str(d["instruction"]) else "highest")
     return demos
 
 
-def locked_cameras():
-    """The values saved by camera_lock.py, after checking that both cameras still have them."""
-    r = subprocess.run([sys.executable, os.path.join(HERE, "camera_lock.py"), "check"], stdout=subprocess.PIPE,
+def cameras_to_auto():
+    """Both cameras on automatic exposure and white balance (the Spinel keeps a lock even through a reboot)."""
+    r = subprocess.run([sys.executable, os.path.join(HERE, "camera_lock.py"), "auto"], stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, universal_newlines=True)
-    print(r.stdout.strip())
+    print("[TELEOP]", r.stdout.strip())
     if r.returncode != 0:
-        if args.execute:
-            raise SystemExit("cameras are not locked: python3 robot/camera_lock.py lock <light>  (or: apply)")
-        return {}
-    return json.load(open(os.path.join(HERE, "camera_settings", "current.json")))
+        raise SystemExit("could not set the cameras to automatic")
+    time.sleep(3)                                # let them settle
+    return "auto"
 
 
 def main():
@@ -445,19 +431,11 @@ def main():
     open_spacemouse()
     if not args.wrist_rot180:
         print("[TELEOP] WARNING: no --wrist_rot180; the current D435 mount needs it")
-    plant = {"pose": 1, "spot": 1, "leaf": 0, "cameras": locked_cameras()}
-    if not args.light:
-        args.light = plant["cameras"].get("light", "")
+    cameras = cameras_to_auto()
     instruction = args.instruction
     done = saved_demos()                         # continue where the last session stopped
     if done:
-        plant["pose"], plant["spot"] = done[-1][0], done[-1][1]
-        if len(set(d[2] for d in done if d[0] == plant["pose"])) == 2:
-            plant["pose"] += 1
-        else:
-            instruction = "highest" if done[-1][2] == "lowest" else "lowest"
-    plant["pose"] = args.pose or plant["pose"]
-    plant["spot"] = args.spot or plant["spot"]
+        instruction = "highest" if done[-1] == "lowest" else "lowest"
     n_saved = 0
     is_tty = sys.stdin.isatty()                  # keys may also come from a pipe (e.g. a FIFO written by another program)
     if is_tty:
@@ -465,38 +443,24 @@ def main():
         tty.setcbreak(sys.stdin.fileno())     # single key presses, no Enter needed (restored at the end)
     try:
         while not rospy.is_shutdown():
-            print("\n[TELEOP] %d saved (%d in the folder). Next: '%s', plant pose %d, spot %d"
-                  % (n_saved, len(done), instruction, plant["pose"], plant["spot"]))
-            print("         Enter = go to #39 and start | i = switch instruction | n = plant turned | 1-4 = plant moved to spot | q = quit")
+            print("\n[TELEOP] %d saved (%d in the folder). Next: '%s'. Press Enter to go to #39 and start (q = quit)"
+                  % (n_saved, len(done), instruction))
             key = get_key(timeout=None)
             if key == "q":
                 break
-            if key == "i":
-                instruction = "highest" if instruction == "lowest" else "lowest"
-                continue
-            if key in ("n", "1", "2", "3", "4"):
-                if any(d[0] == plant["pose"] for d in done):     # this pose already has a demo: start a new one
-                    plant["pose"] += 1
-                if key != "n":
-                    plant["spot"] = int(key)
-                continue
             if key not in ("\n", "\r"):
                 continue
             move_to_start(io)
             if args.execute and not at_start():
                 print("[TELEOP] not at #39 (> 2 deg off): demo not started")
                 continue
-            result = run_demo(io, instruction, plant)
+            result = run_demo(io, instruction, cameras)
             if result == "saved":
                 n_saved += 1
-                done.append((plant["pose"], plant["spot"], instruction))
+                done.append(instruction)
+                if instruction == "highest":
+                    print("\a[TELEOP] pair done: TURN THE PLANT about 45 degrees")
                 instruction = "highest" if instruction == "lowest" else "lowest"    # alternate, as planned
-                if len(set(d[2] for d in done if d[0] == plant["pose"])) == 2:
-                    plant["pose"] += 1
-                    turns = len(set(d[0] for d in done if d[1] == plant["spot"]))
-                    print("\a[TELEOP] pose done: TURN THE PLANT about 45 degrees (%d poses at spot %d)" % (turns, plant["spot"]))
-                    if turns >= 8:
-                        print("[TELEOP] full circle at this spot: move the plant to the next taped spot and press its number")
             if result == "quit":
                 break
     finally:

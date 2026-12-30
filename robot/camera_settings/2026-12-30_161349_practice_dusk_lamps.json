@@ -1,0 +1,22 @@
+{
+  "light": "practice_dusk_lamps",
+  "time": "2026-12-30 16:13:12",
+  "scene": {
+    "exposure": 166,
+    "gain": 25,
+    "white_balance": 3350,
+    "auto_brightness": 190.7,
+    "auto_warmth": -0.007,
+    "brightness": 134.0,
+    "warmth": -0.001
+  },
+  "wrist": {
+    "exposure": 83,
+    "gain": 26,
+    "white_balance": 3800,
+    "auto_brightness": 146.0,
+    "auto_warmth": 0.013,
+    "brightness": 119.2,
+    "warmth": 0.012
+  }
+}

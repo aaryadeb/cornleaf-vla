@@ -1,22 +1,22 @@
 {
-  "light": "night",
-  "time": "2026-12-29 22:39:52",
+  "light": "day",
+  "time": "2026-12-30 16:38:03",
   "scene": {
     "exposure": 166,
-    "gain": 67,
-    "white_balance": 3050,
-    "auto_brightness": 176.7,
-    "auto_warmth": 0.069,
-    "brightness": 135.8,
-    "warmth": 0.066
+    "gain": 29,
+    "white_balance": 3650,
+    "auto_brightness": 89.1,
+    "auto_warmth": 0.072,
+    "brightness": 134.5,
+    "warmth": 0.07
   },
   "wrist": {
-    "exposure": 250,
-    "gain": 128,
-    "white_balance": 3100,
-    "auto_brightness": 137.5,
-    "auto_warmth": 0.008,
-    "brightness": 120.5,
-    "warmth": 0.025
+    "exposure": 83,
+    "gain": 41,
+    "white_balance": 3900,
+    "auto_brightness": 144.8,
+    "auto_warmth": 0.024,
+    "brightness": 119.4,
+    "warmth": 0.032
   }
 }
