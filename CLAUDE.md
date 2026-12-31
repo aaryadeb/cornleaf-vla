@@ -163,7 +163,14 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   The note has the leave-out and held-out lists. Recorder simplified: no plant notes, instruction alternates by itself, cameras set to automatic at every
   start (`camera_lock.py auto` also resets the Spinel gain to 64; auto otherwise keeps the last locked gain and the picture goes dark). A demo
   left open no longer fills the memory (it did once: ~19 GB of swap files).
-- **Robot PC: resume here:** copy those demos to the USB drive for Windows. Next real test: the checkpoint trained on them. Older state:
+- **Takeover recorder for the correction rounds (DAgger style, 2026-12-30): `robot/real_takeover.py`.** The policy drives from #39, the operator
+  touches the SpaceMouse to take over and finishes the grasp. Same npz as `real_teleop.py` plus `takeover_frame`, `takeover_s`, `policy`,
+  `correction=True`, into `robot/demos/corrections_round1/`; every run is a line in `runs.csv` (policy success / corrected / discarded).
+  Passed on a fake arm only, NOT yet run on the real one: first real use = a dry run, then the new checkpoint (Aarya, 2026-12-30).
+  **Converter (Windows, to do):** use frames from `takeover_frame` on; the frames before show the policy's mistake. The gripper may be
+  closed at `takeover_frame` and reopen, so trim after the LAST close (`close_s` counts from `takeover_frame`), not the first.
+- **Robot PC: resume here:** the 2026-12-30 demos are on the Lexar (all checksums OK there; keep the originals until Windows confirms).
+  Next: real test of the checkpoint trained on them, on a fixed list of plant poses, then correction round 1. Older state:
   `docs/ROBOT_SESSION_2026-12-21_run10_vs_run9.md`.
 
 ## Results and plan files
