@@ -116,8 +116,12 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
                     "kinova_arm_left_finger_bottom_joint",
                     "kinova_arm_right_finger_bottom_joint",
                 ],
-                stiffness=625.0,
-                damping=50.0,
+                # Real torques (finger_drive_type "force"), 2026-12-30: limit 1 N m = about 10 N at the fingertips.
+                # Before, 625 / 50 with the USD's "acceleration" drive = scaled by the finger's 18 g: 0.5 N from a leaf
+                # pushed a finger fully open and it could stay jammed there (scripts/corn_v2/jam_test.py).
+                stiffness=5.0,
+                damping=0.4,
+                effort_limit_sim=1.0,
             ),
             # Fingertip joints have no actuator on purpose: the USD couples them to the base joints with PhysX mimic
             # joints (gearing 0.676, as in Kinova's URDF). That is why Isaac Lab warns "12 != 14" actuated joints.
@@ -142,6 +146,12 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
     arm_base_body_name: str = "base_link"
     arm_base_offset: tuple = (0.12, 0.0, 0.184)
 
+    # Drive type of the two finger base joints: "force" (stiffness in N m/rad) or the USD's "acceleration" (see the
+    # kinova_fingers actuator above). old_gripper() below gives the gripper used before 2026-12-30.
+    finger_drive_type: str = "force"
+    # Closing / opening speed: how far the gripper may move per step (0 open .. 1 closed). Measured on the 137 real demos of
+    # 2026-12-30: 0.015 per frame, 1.6 s from 75% open to shut. None = as fast as the drive goes (before 2026-12-31).
+    gripper_speed: float | None = 0.015
     # Finger joint targets for gripper = 0 (open) and 1 (closed): (left, right).
     # Checked 2026-12-02: at joint angle 0 the fingertips meet (closed); limits are left [-0.96, 0.087], right [-0.087, 0.96].
     gripper_open: tuple = (-0.95, 0.95)       # just inside the 0.96 limit
@@ -288,3 +298,11 @@ class CornLeafGraspV2EnvCfg(DirectRLEnvCfg):
     plant_pos_range_x: float = 0.10       # +/- along the robot (forward/back)
     plant_pos_range_y: float = 0.05       # +/- sideways: stalk stays 13-17 in from the centerline
     plant_yaw_range: float = 3.14159      # +/- about the stalk: full turn, so any leaf can face the robot
+
+
+def old_gripper(cfg):
+    """The weak finger drive used before 2026-12-30 (all evals up to run 11), to repeat old results."""
+    fingers = cfg.robot.actuators["kinova_fingers"]
+    fingers.stiffness, fingers.damping, fingers.effort_limit_sim = 625.0, 50.0, None
+    cfg.finger_drive_type = "acceleration"
+    cfg.gripper_speed = None

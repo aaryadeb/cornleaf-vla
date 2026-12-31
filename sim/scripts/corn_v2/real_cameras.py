@@ -22,7 +22,7 @@ except ImportError:
 import carb
 import numpy as np
 import torch
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt
 
 import lens_warp
 
@@ -61,6 +61,69 @@ def setup(cfg):
         cam.width, cam.height = lens["wide_w"], lens["wide_h"]
         cam.spawn.horizontal_aperture = cam.spawn.focal_length * lens["wide_w"] / lens["wide_f"]
         cam.spawn.vertical_aperture = cam.spawn.focal_length * lens["wide_h"] / lens["wide_f"]
+    # The finger colours have to be changed while the env builds its scene
+    from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env import CornLeafGraspV2Env
+    build = CornLeafGraspV2Env._setup_scene
+
+    def build_and_colour(env):
+        build(env)
+        colour_fingers(env.sim.stage)
+
+    CornLeafGraspV2Env._setup_scene = build_and_colour
+
+
+def colour_fingers(stage):
+    """The robot file has bright blue fingertips. The real fingers are white with an almost black pad on the inner side and a
+    black tip: each finger mesh is replaced by two, a white shell and a dark pad. Must run while the scene is being built."""
+    robot = "/World/envs/env_0/Robot/pagbot/"
+    dark, white = [stage.GetPrimAtPath(robot + "Looks/" + m) for m in ("material_0E86", "material_CDD2D1")]
+    for prim in Usd.PrimRange(dark):
+        if prim.GetAttribute("inputs:diffuse_color_constant"):
+            prim.GetAttribute("inputs:diffuse_color_constant").Set(Gf.Vec3f(0.02, 0.02, 0.025))
+    for part in ("prox", "dist"):
+        fingers = {}
+        for side in ("left", "right"):
+            name = "%s_finger_%s_link" % (side, part)
+            stage.GetPrimAtPath(robot + "kinova_arm_%s/visuals" % name).SetInstanceable(False)
+            mesh = UsdGeom.Mesh(stage.GetPrimAtPath(robot + "kinova_arm_%s/visuals/%s/mesh" % (name, name)))
+            fingers[side] = mesh
+        cache = UsdGeom.XformCache()
+        to_ee = cache.GetLocalToWorldTransform(stage.GetPrimAtPath(robot + "kinova_arm_end_effector_link")).GetInverse()
+        tris = {}
+        for side, mesh in fingers.items():
+            m = np.array(cache.GetLocalToWorldTransform(mesh.GetPrim()) * to_ee)
+            pts = np.array(mesh.GetPointsAttr().Get()) @ m[:3, :3] + m[3, :3]              # EE frame: z along the fingers
+            assert set(mesh.GetFaceVertexCountsAttr().Get()) == {3}
+            tris[side] = pts[np.array(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)]
+        for side, other in (("left", "right"), ("right", "left")):
+            mesh, tri = fingers[side], tris[side]
+            inward = tris[other].mean(axis=(0, 1)) - tri.mean(axis=(0, 1))
+            inward[2] = 0.0
+            inward /= np.linalg.norm(inward)
+            n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+            n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+            z = tri[:, :, 2].mean(axis=1)
+            is_dark = n @ inward > 0.3
+            if part == "dist":
+                is_dark |= z > z.max() - 0.4 * (z.max() - z.min())                        # the tip
+            faces = np.array(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+            points = np.array(mesh.GetPointsAttr().Get())
+            for label, pick, mat in (("pad", is_dark, dark), ("shell", ~is_dark, white)):
+                used, index = np.unique(faces[pick], return_inverse=True)
+                # directly under the link: a colour bound on "visuals" would win over the one bound here
+                link = stage.GetPrimAtPath(robot + "kinova_arm_%s_finger_%s_link" % (side, part))
+                piece = UsdGeom.Mesh.Define(stage, link.GetPath().AppendChild("finger_" + label))
+                piece.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points[used].astype(np.float32)))
+                piece.CreateFaceVertexIndicesAttr(Vt.IntArray(index.reshape(-1).tolist()))
+                piece.CreateFaceVertexCountsAttr(Vt.IntArray([3] * int(pick.sum())))
+                piece.CreateSubdivisionSchemeAttr("none")
+                piece.CreateDoubleSidedAttr(True)
+                piece.AddTransformOp().Set(cache.GetLocalToWorldTransform(mesh.GetPrim()) * cache.GetLocalToWorldTransform(link).GetInverse())
+                UsdShade.MaterialBindingAPI.Apply(piece.GetPrim()).Bind(UsdShade.Material(mat), UsdShade.Tokens.strongerThanDescendants)
+                bound = UsdShade.MaterialBindingAPI(piece.GetPrim()).ComputeBoundMaterial()[0].GetPrim()
+                assert bound == mat, (label, bound)
+            mesh.GetPrim().SetActive(False)
+            print("[LOOK] %s %s finger: %d of %d faces dark" % (side, part, is_dark.sum(), len(z)), flush=True)
 
 
 def frames(raw):

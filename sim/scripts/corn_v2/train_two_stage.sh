@@ -4,7 +4,7 @@
 # stage 1: action expert only, batch 32, 15k steps, lr 1e-4;  stage 2: everything, batch 16, 10k steps, vision + LM 2e-5, expert 5e-5
 # Co-training: set COTRAIN_REAL_FROM and COTRAIN_REAL_REPEAT (see lerobot_train_win.py).
 # Restartable: finished stages are skipped. SMOKE=1 = a few steps of each stage and no eval, into <run name>_smoke.
-DATA=$1; RUN=$2; PORT=5612
+DATA=$1; RUN=$2
 PY=C:/Users/deb8/AppData/Local/miniconda3/envs/lerobot061/python.exe
 S=C:/IsaacLab/scripts/corn_v2; O=C:/IsaacLab/outputs/corn_v2; OUT="C:/Claude Code/outputs"
 S1=15000; S2=10000; SAVE=5000; WORKERS=${WORKERS:-4}
@@ -36,22 +36,6 @@ train ${A}_s2 "$OUT/${A}_s1/checkpoints/$(printf %06d $S1)/pretrained_model" $S2
   --policy.train_expert_only=false --policy.freeze_vision_encoder=false --policy.optimizer_lr=5e-5
 [ -n "$SMOKE" ] && { say SMOKE_DONE; exit 0; }
 
-# Sim eval, 20 poses per instruction, as on the robot (--latch 3)
-CK="$OUT/${A}_s2/checkpoints/010000/pretrained_model"
-for ins in highest lowest; do
-  E=$O/eval_smolvla_${RUN}_s2_10k_$ins
-  for try in 1 2 3 4 5; do
-    $PY $S/policy_server.py --policy_path "$CK" --resize 512 384 --latch 3 --clients 1 --port $PORT > ${E}_server.log 2>&1 &
-    SRV=$!
-    until grep -aqE "listening|Error" ${E}_server.log; do sleep 3; kill -0 $SRV 2>/dev/null || break; done
-    (cd /c/IsaacLab && ./isaaclab.bat -p scripts/corn_v2/scripted_expert.py --headless --real_lens --real_limits \
-      --start_joints_deg -51.88 -108.57 -110.3 56.36 -88.51 3.15 --policy_port $PORT --instruction $ins --attempts 20 --seed 200 \
-      --record --out_dir $O/eval/smolvla_${RUN}_s2_10k_$ins > $E.log 2>&1)
-    if grep -aq "\[EVAL\] policy success" $E.log; then break; fi
-    say "eval $ins: try $try ended early ($(grep -aq BLACK_RUN $E.log && echo black cameras || echo crash))"
-    grep -aq "client connected" ${E}_server.log || { say "server had no client, stopping"; exit 1; }
-    wait $SRV
-  done
-  say "eval $ins: $(grep -a '\[EVAL\] policy success' $E.log | tail -1) | $(grep -a 'failure reasons' $E.log | tail -1)"
-done
+# Sim eval, 20 poses per instruction
+bash $S/eval_sim.sh "$OUT/${A}_s2/checkpoints/010000/pretrained_model" smolvla_${RUN}_s2_10k | tee -a $LOG
 say ALL_DONE

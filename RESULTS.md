@@ -19,6 +19,9 @@ Eval logs: `C:/IsaacLab/outputs/corn_v2/eval_<tag>.log`; rollouts: `C:/IsaacLab/
 | `cornleaf_v2_real_start39` | 97 / 42,417 | REAL: D435 wrist (no wedge) + Spinel, trimmed to first close + 83 frames | 640x480 -> 512x384 | new |
 | `cornleaf_v2_cotrain_start39_spinel` | 614 / 157,356 | the two above merged (sim eps 0-516, real 517-613) | 512x384 | new |
 | `cornleaf_v2_sim_512_start39_calib_shift7` | 518 / 115,200 | start pose #39, wrist tilt 12 + Spinel, both through the measured real lenses, random looks, arm targets shifted 7 frames | 512x384 | new (+45 held frames) |
+| `cornleaf_v2_sim_512_start39_newgrip_shift7` | 512 / 111,708 | same demos as calib_shift7, re-rendered 2026-12-31 with the fixed gripper (real force, 1.6 s close) and white / dark fingers | 512x384 | new |
+| `cornleaf_v2_real_start39_wedge12` | 119 / 37,960 | real demos 2026-12-30, 12 deg wedge, 10 more held out | 512x384 | new |
+| `cornleaf_v2_cotrain_start39_newgrip` | 631 / 149,668 | the two above merged (real from episode 512; x3 = 50% real); not trained yet | 512x384 | new |
 
 "Clean" = 28 episodes whose target leaf was in the other height group dropped (`sim_256x192_clean_dropped.txt`).
 
@@ -69,10 +72,12 @@ Eval-only variants:
 | Run 1, 10k | none | 7/20 (35%) | | |
 | Run 1, 15k | `--n_action_steps 5` | 2/20 (10%) | | |
 | Run 6, 10k | grasp latch `--latch 3` | 9/18 (50%) | 12/17 (71%) | 21/35 (60%) |
+| Run 11, 10k | fixed gripper force (2026-12-31; still the fast close and blue fingers), 0 jams | 7/16 (44%) | 10/20 (50%) | 17/36 (47%) |
 
 Notes:
 - Runs 2 and earlier use the old wording and include the 28 contradicting labels. Run 2's lowest failures climbed to upper-leaf height: training the LM at 1e-4 on those labels broke instruction following.
 - Runs 3-7 follow the instruction (peak EE z lowest 0.30-0.44 m, highest 0.46-0.71 m); remaining failures are placement precision at the leaf.
+- The sim gripper was fixed on 2026-12-31 (cause: finger drive far too weak). All runs in the main table, run 11 included, were evaluated with the weak gripper.
 - Sim gripper jams (found 2026-12-30): in some rollouts contact pushes the fingers from 75% to fully open during the approach (closure < 0.15 before any close command). Run 11 lowest 11/18 rollouts (1 success; without a jam 6/7), run 9 lowest 11/18, run 6 lowest 9/44 (1 success); highest 1/16, 3/16, 3/43. Never seen in the 100 real demos (gripper reading never below 0.24). Success in jammed rollouts is probably too low, but jams also happen on harder poses, so do not simply leave them out.
 - SmolVLA pads images to 512x512 keeping the aspect ratio (black rows on top), so 256x192 inputs are upscaled 2x.
 - The LR split uses `SMOLVLA_LM_LR` in `lerobot_train_win.py`: parameters under `vlm_with_expert.vlm.*` (LM, plus vision when unfrozen) get that peak LR; the rest get `--policy.optimizer_lr`. The logged `lr` is the rest group.

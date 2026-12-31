@@ -174,6 +174,10 @@ class CornLeafGraspV2Env(DirectRLEnv):
 
         self.scene.clone_environments(copy_from_source=False)
         self.scene.filter_collisions(global_prim_paths=[])
+        # Finger drive type (the USD says "acceleration", see finger_drive_type in the cfg)
+        for prim in self.sim.stage.Traverse():
+            if prim.GetName() in ("kinova_arm_left_finger_bottom_joint", "kinova_arm_right_finger_bottom_joint"):
+                prim.GetAttribute("drive:angular:physics:type").Set(self.cfg.finger_drive_type)
         self.scene.articulations["robot"] = self.robot
         self.scene.articulations["corn_plant"] = self.corn_plant
         self.scene.sensors["wrist_camera"] = self.wrist_camera
@@ -300,7 +304,11 @@ class CornLeafGraspV2Env(DirectRLEnv):
         pos_b = actions[:, 0:3]
         quat_b = normalize(actions[:, 3:7])
         gripper = actions[:, 7:8].clamp(0.0, 1.0)
-        self._gripper_cmd = gripper[:, 0]
+        if self.cfg.gripper_speed is None:
+            self._gripper_cmd = gripper[:, 0]
+        else:                                                    # walk towards the command at the real gripper's speed
+            v = self.cfg.gripper_speed
+            self._gripper_cmd = self._gripper_cmd + (gripper[:, 0] - self._gripper_cmd).clamp(-v, v)
 
         # Arm base frame -> world frame (IK below works in world frame)
         base_pos_w, base_quat_w = self._arm_base_pose_w()

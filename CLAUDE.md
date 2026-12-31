@@ -422,7 +422,7 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   door edges 27.1 / 2.8; the 12-21 photo fitted alone gives the same eye within 1 cm. Likely the real arm base sits ~5 cm higher above the
   floor than in the sim (0.234 m): to be measured by Aarya. The sim's left fingertip is bent ~0.6 rad too far when open (mimic
   coupling; physics, not touched).
-- **Train on the SHIFTED sim set only (Aarya, 2026-12-30): `lerobot/cornleaf_v2_sim_512_start39_calib_shift7`** (repo_id
+- **(Replaced 2026-12-31 by the `newgrip` sets below; the 7-frame rule stays.) Train on the SHIFTED sim set only (Aarya, 2026-12-30): `lerobot/cornleaf_v2_sim_512_start39_calib_shift7`** (repo_id
   `aarya/cornleaf_v2_sim_512_start39_calib_shift7`), made with `scripts/corn_v2/shift_actions.py --frames 7`: target pose at t = recorded
   one at t + 7, gripper / state / videos unchanged, action statistics redone. Reason: targets lead the arm by 10 frames in the 97 real demos
   but by 3 in the sim (measured on all episodes, not 0 as the plan assumed), so 7 and not 10. The contract replay needs the unshifted set (kept).
@@ -432,7 +432,7 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   with `--real_lens`, `--latch 3`. Log `outputs/corn_v2/train_simonly_chain.log`. Use the same script for the other paper policies.
   **Done 17:48 (run 11):** loss s1 0.024 / s2 0.017; checkpoint `..._simonly_s2/checkpoints/010000`; sim eval **highest 8/16 (50%), lowest 7/18
   (39%) = 15/34 (44%)**; goes to the right height group in all but maybe one rollout. Not comparable 1:1 with runs 6 / 8 / 9 (other cameras, start pose, latch).
-- **Sim gripper jams (found 2026-12-30, cause not known yet, nothing changed):** contact pushes the fingers from 75 % to fully open during the
+- **Sim gripper jams (found 2026-12-30, FIXED 2026-12-31, see "Gripper fix" below):** contact pushes the fingers from 75 % to fully open during the
   approach and they stay there, even when told to close (closure -0.01 after 90 steps). Run 11: 11 of 18 lowest rollouts (1 success; 6/7
   without a jam), 1 of 16 highest; run 9 lowest 11/18; run 6 lowest 9/44. Also in 61 of the 518 sim training demos (42 lowest / 19 highest), which
   still ended in a grasp. Never in the 100 real demos (reading >= 0.24). So lowest sim scores are probably too low.
@@ -457,8 +457,25 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   two processes at once are only ~15 % faster and leave < 4 GB RAM.
   Black cameras: about 1 Isaac run in 10 starts with one camera black for good; `rerender_demos.py` checks at startup, quits with
   `BLACK_RUN`, and the chain starts it again.
-- **NEXT (Windows): convert the 2026-12-30 real demos** (`docs/REAL_DEMOS_2026-12-30.md`: checksums, `--exclude` list, 10 held-out demos), merge with
-  the shift7 sim set, then ask Aarya before training.
+- **Gripper fix (2026-12-31, env + cfg backups `.bak_2026-12-30`):** cause of the jams = the robot USD drives the fingers in "acceleration" mode
+  (strength scaled by the finger's 18 g), so ~0.5 N moved a finger fully. Now a real-force drive: 5 N m/rad, damping 0.4, limit 1 N m (~10 N at the
+  tips), and `gripper_speed` 0.015 per step (1.6 s to shut, as the real gripper; before ~0.3 s). `--old_gripper` in `scripted_expert.py` =
+  the weak drive. **All sim evals before 2026-12-31 used the weak gripper.** Replays: rollouts jammed 16/24 -> 2/24, demos 9 and 7 of 40 -> 0.
+  Run 11 re-evaluated with the new force: 17/36 (47%), 0 jams, vs 15/34 (44%): the jams were NOT the main limit, precision is.
+- **Sim fingers coloured like the real ones (2026-12-31, `real_cameras.colour_fingers`, on with `--real_lens`):** white with a dark inner pad and
+  tip (were blue). The pad's grooves show as small white speckles from some angles.
+- **New real dataset (2026-12-31): `lerobot/cornleaf_v2_real_start39_wedge12`**, 119 episodes / 37,960 frames, 60 lowest / 59 highest, without the 8
+  unusable and the 10 held-out demos (0024 0025 0028 0029 0034 0035 0048 0049 0076 0077). All 137 checksums OK on Windows
+  (`outputs/corn_v2/real_demos_2026-12-30/`), so the robot PC originals may be deleted. Targets lead by 10 frames, as in the older demos.
+- **New sim dataset (2026-12-31, new gripper + fingers): `lerobot/cornleaf_v2_sim_512_start39_newgrip`** (raw `rerender_start39_newgrip/`), 512 of
+  520 demos (8 failed twice: closed next to the leaf), 111,708 frames, 243 lowest / 269 highest, `--post_hold 20`. Replay worst 0.27 cm PASS; lead 3 frames; frames
+  55-225 bright; fingers pushed open before the close in 2 demos, both recovered by themselves. `..._newgrip_shift7` = targets 7 frames earlier.
+- **Merged training set (2026-12-31): `lerobot/cornleaf_v2_cotrain_start39_newgrip`** = newgrip_shift7 (0-511) + real wedge12 (512-630), 631 episodes, 149,668
+  frames, made with `merge_cotrain.sh`, all checks OK. For ~50 % real: `COTRAIN_REAL_FROM=512 COTRAIN_REAL_REPEAT=3`. NOT trained yet.
+- Deleted 2026-12-31 (Aarya): `rerender_512`, `rerender_512_tilt12_hold`, `rerender_start39_tilt0_spinel` (raw renders; their datasets are kept).
+- **NEXT (Windows): ask Aarya before training** the paper policies: C (sim + real, the merged set), B (real only), A again on `newgrip_shift7`
+  (run 11 used the old gripper data). `train_two_stage.sh`; then `heldout_check.py` on the 10 held-out demos before the robot. Infrared projector OFF in
+  real tests with these policies. Still to build: converter for the takeover / correction demos.
 - **Older NEXT (Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.

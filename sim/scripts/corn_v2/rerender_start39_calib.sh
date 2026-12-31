@@ -6,7 +6,10 @@
 cd /c/IsaacLab
 O=C:/IsaacLab/outputs/corn_v2
 PY=/c/Users/deb8/AppData/Local/miniconda3/envs/lerobot061/python.exe
-NAME=rerender_start39_calib; DS=cornleaf_v2_sim_512_start39_calib; MAX=0
+# V = version: "calib" was made 2026-12-30 with the old weak gripper (and --post_hold 45); "newgrip" = real torques and closing
+# speed, dark fingertips. The slower close makes the success check fire ~25 frames later, so 20 held frames end at the same length.
+V=${V:-newgrip}
+NAME=rerender_start39_$V; DS=cornleaf_v2_sim_512_start39_$V; MAX=0
 if [ "$1" = smoke ]; then NAME=${NAME}_smoke; DS=${DS}_smoke; MAX=$2; fi
 LOG=$O/${NAME}_chain.log
 START="--start_joints_deg -51.88 -108.57 -110.3 56.36 -88.51 3.15 --real_limits"
@@ -18,7 +21,7 @@ render(){   # $1 = random seed, $2 = log name; one folder after the other
   for f in $FOLDERS; do
    for try in 1 2 3 4 5 6 7 8 9 10 11 12; do      # a run with black cameras quits by itself: start it again
     M=$O/${NAME}_part.log
-    ./isaaclab.bat -p scripts/corn_v2/rerender_demos.py --headless --src_dirs $O/$f --out_dir $O/$NAME $START --post_hold 45 \
+    ./isaaclab.bat -p scripts/corn_v2/rerender_demos.py --headless --src_dirs $O/$f --out_dir $O/$NAME $START --post_hold 20 \
       --real_lens --randomize $1 --max_episodes $MAX > $M 2>&1
     cat $M >> $O/${NAME}_$2.log
     if grep -aq '\[RERENDER\] done' $M; then say "$2 $f: $(grep -a '\[RERENDER\] done' $M | cut -c1-90)"; break; fi

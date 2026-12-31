@@ -31,6 +31,7 @@ parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--post_hold", type=int, default=0,
                     help="recording: after the success check fires, keep recording this many frames holding that step's "
                          "action; kept only if the grasp still holds at the end (as rerender_demos.py --post_hold)")
+parser.add_argument("--old_gripper", action="store_true", help="the weak finger drive used before 2026-12-30, to repeat old evals")
 parser.add_argument("--wrist_tilt_deg", type=float, default=None,
                     help="wrist camera tilt toward the fingers (default: the env cfg's, 12 since 2026-12-11; use 0 for checkpoints trained on older data)")
 parser.add_argument("--max_saved", type=int, default=0, help="stop after saving this many episodes (0 = no limit)")
@@ -76,7 +77,7 @@ from isaaclab.utils.math import (
     subtract_frame_transforms,
 )
 from isaaclab_tasks.direct.corn_leaf_grasp.corn_leaf_grasp_v2_env_cfg import (
-    REAL_ARM_LIMITS_DEG_MARGIN5, CornLeafGraspV2EnvCfg, wrist_cam_rot)
+    REAL_ARM_LIMITS_DEG_MARGIN5, CornLeafGraspV2EnvCfg, old_gripper, wrist_cam_rot)
 
 OUT_DIR = args_cli.out_dir
 D_PAD = args_cli.d_pad     # m from the EE frame to where the leaf goes between the fingers (fingertips meet at ~0.157)
@@ -103,6 +104,9 @@ rng = np.random.default_rng(args_cli.seed)
 env_cfg = CornLeafGraspV2EnvCfg()
 env_cfg.scene.num_envs = 1
 env_cfg.episode_length_s = 3600.0           # the script enforces the 20 s limit itself
+if args_cli.old_gripper:
+    old_gripper(env_cfg)
+print(f"[EXPERT] finger drive {env_cfg.finger_drive_type}, stiffness {env_cfg.robot.actuators['kinova_fingers'].stiffness}", flush=True)
 if args_cli.wrist_tilt_deg is not None:
     env_cfg.wrist_camera.offset.rot = wrist_cam_rot(args_cli.wrist_tilt_deg)
 print(f"[EXPERT] wrist camera offset rot {env_cfg.wrist_camera.offset.rot}", flush=True)
