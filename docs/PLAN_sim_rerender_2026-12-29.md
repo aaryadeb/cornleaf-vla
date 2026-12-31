@@ -68,6 +68,8 @@ Recordings to replay (520 demos from start #39): `scripted_demos_start39`, `tran
   copy, because the open-loop contract replay only works on the unshifted actions.
   **Done 2026-12-30 with a shift of 7, not 10 (Aarya approved):** the sim EE is not on the target at once, it follows 3 frames
   later (measured on all 518 episodes; real 10). Copy: `cornleaf_v2_sim_512_start39_calib_shift7`, made by `shift_actions.py`.
-- **Real plant size:** Aarya still has to measure the leaf heights (sim bands: low 0.16-0.37 m, high 0.42-0.72 m, EE z at
+- **Real plant size, measured 2026-12-30 (Aarya):** mid-blade of the 4 reachable leaves at 43, 60, 77 and 87 cm above the floor = 0.20, 0.37,
+  0.54 and 0.64 m above the arm base (base at 0.234 m, which Aarya confirmed within small errors): two in the low band, two in the high band. Matches
+  the sim; the 60 cm leaf sits at the top edge of the low band. Before that: Aarya still had to measure the leaf heights (sim bands: low 0.16-0.37 m, high 0.42-0.72 m, EE z at
   the grasp in the arm base frame, which is 0.184 m above the Jackal's `base_link`).
 - More demos than the 520: a later decision.

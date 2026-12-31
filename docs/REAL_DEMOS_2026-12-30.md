@@ -31,6 +31,7 @@ Keep the robot PC originals until the checksums pass on Windows.
   41,543 frames at 30 Hz, 7.1-17.0 s per demo (median 10.7; the 2026-12-17 set 17.6).
 - Lowest = the bottom-most leaf in reach, highest = the top-most in reach. Where the bottom leaf points away from the robot, the next
   one up counts as lowest. EE height at the close: lowest 0.10-0.36 m, highest 0.44-0.62 m (the sim tiers: 0.16-0.37 / 0.42-0.72).
+- Real plant: mid-blade of the 4 reachable leaves at 43, 60, 77 and 87 cm above the floor (0.20, 0.37, 0.54, 0.64 m above the arm base).
 - Start pose #39 in every demo, one close per demo at 4.6-14.6 s (median 8.0). Still time before the close > 0.3 s only in
   0037, 0068 and 0087 (the old set paused ~0.8 s, the cause of run 10 never closing).
 - **Hold after the close command 1.9-4.4 s (median 2.6).** The gripper needs ~1.7 s to shut; then the demo goes on for 0.2-2.7 s
