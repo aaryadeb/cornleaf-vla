@@ -426,6 +426,16 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   `aarya/cornleaf_v2_sim_512_start39_calib_shift7`), made with `scripts/corn_v2/shift_actions.py --frames 7`: target pose at t = recorded
   one at t + 7, gripper / state / videos unchanged, action statistics redone. Reason: targets lead the arm by 10 frames in the 97 real demos
   but by 3 in the sim (measured on all episodes, not 0 as the plan assumed), so 7 and not 10. The contract replay needs the unshifted set (kept).
+- **Sim-only run (paper policy A) started 2026-12-30 ~12:00 (Aarya approved):** `scripts/corn_v2/train_two_stage.sh <dataset> <run name>`
+  (restartable; run 9 recipe + colour augmentation; LeRobot's default "affine" augmentation is left out because it moves the picture but
+  not the action) on the shifted sim set -> `C:/Claude Code/outputs/smolvla_cornleaf_v2_simonly_{s1,s2}`, then a sim eval 20 + 20 poses
+  with `--real_lens`, `--latch 3`. Log `outputs/corn_v2/train_simonly_chain.log`. Use the same script for the other paper policies.
+  **Done 17:48 (run 11):** loss s1 0.024 / s2 0.017; checkpoint `..._simonly_s2/checkpoints/010000`; sim eval **highest 8/16 (50%), lowest 7/18
+  (39%) = 15/34 (44%)**; goes to the right height group in all but maybe one rollout. Not comparable 1:1 with runs 6 / 8 / 9 (other cameras, start pose, latch).
+- **Sim gripper jams (found 2026-12-30, cause not known yet, nothing changed):** contact pushes the fingers from 75 % to fully open during the
+  approach and they stay there, even when told to close (closure -0.01 after 90 steps). Run 11: 11 of 18 lowest rollouts (1 success; 6/7
+  without a jam), 1 of 16 highest; run 9 lowest 11/18; run 6 lowest 9/44. Also in 61 of the 518 sim training demos (42 lowest / 19 highest), which
+  still ended in a grasp. Never in the 100 real demos (reading >= 0.24). So lowest sim scores are probably too low.
 - **Random looks (`--randomize SEED`, `real_cameras.Look.draw`, saved as json `look` in each npz):** camera jitter, sun, ambient (room)
   light 0.7-2.2, sky, ground, per-leaf tint (hue +/- 8 deg, stays green), arm grey 0.05-0.8 (real arm is dark in the Spinel, the
   white sim arm vanished against white skies). Sky emission has no effect in this render mode; ambient light sets the brightness.

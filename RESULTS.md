@@ -18,6 +18,7 @@ Eval logs: `C:/IsaacLab/outputs/corn_v2/eval_<tag>.log`; rollouts: `C:/IsaacLab/
 | `cornleaf_v2_sim_512_start39_tilt0_spinel` | 517 / 114,939 | start pose #39, real joint limits, wrist tilt 0 (fx 603.5) + Spinel scene camera as measured (eye (-0.18, 0.15, 0.31), pitch 16) | 512x384 | new (+45 held frames) |
 | `cornleaf_v2_real_start39` | 97 / 42,417 | REAL: D435 wrist (no wedge) + Spinel, trimmed to first close + 83 frames | 640x480 -> 512x384 | new |
 | `cornleaf_v2_cotrain_start39_spinel` | 614 / 157,356 | the two above merged (sim eps 0-516, real 517-613) | 512x384 | new |
+| `cornleaf_v2_sim_512_start39_calib_shift7` | 518 / 115,200 | start pose #39, wrist tilt 12 + Spinel, both through the measured real lenses, random looks, arm targets shifted 7 frames | 512x384 | new (+45 held frames) |
 
 "Clean" = 28 episodes whose target leaf was in the other height group dropped (`sim_256x192_clean_dropped.txt`).
 
@@ -59,6 +60,7 @@ Common unless noted: from `C:/Users/deb8/models/smolvla_base`, batch 32, chunk 5
 | 8 `tilt12_hold_s2`, 10k (**50 + 50 poses**) | 512_tilt12_hold (+45 held frames after success) | s1 = run 5 recipe on the same data (15k, loss 0.024) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.019 | 26/42 (62%) | 21/46 (46%) | 47/88 (53%) |
 | 9 `cotrain_s2`, 10k (2026-12-18, **real deploy candidate**; sim eval at start #39, real limits, tilt 0, Spinel camera) | cotrain_start39_spinel, real oversampled x3 = 53% of samples | s1 = run 5 recipe on the same data (15k, loss 5k 0.052 / 15k 0.027) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.021 (5k 0.026) | 4/16 (25%) | 6/18 (33%) | 10/34 (29%) |
 | 10 `cotrain75_s2`, 10k (2026-12-19, real-robot comparison with run 9, `docs/PLAN_cotrain_real75.md`) | cotrain_start39_spinel, real oversampled x8 = 75% of samples | s1 = run 5 recipe on the same data (15k, loss 5k 0.045 / 15k 0.024) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.017 (5k 0.022) | - | - | - |
+| 11 `simonly_s2`, 10k (2026-12-30, paper policy A, sim only; eval with `--real_lens`, start #39, real limits, `--latch 3`) | sim_512_start39_calib_shift7, colour augmentation | s1 = run 5 recipe on the same data (15k, loss 0.024) | expert + LM + vision (393M) | 10k / 16 | vision + LM 2e-5, rest 5e-5 | 0.017 | 8/16 (50%) | 7/18 (39%) | 15/34 (44%) |
 
 Eval-only variants:
 
@@ -71,6 +73,7 @@ Eval-only variants:
 Notes:
 - Runs 2 and earlier use the old wording and include the 28 contradicting labels. Run 2's lowest failures climbed to upper-leaf height: training the LM at 1e-4 on those labels broke instruction following.
 - Runs 3-7 follow the instruction (peak EE z lowest 0.30-0.44 m, highest 0.46-0.71 m); remaining failures are placement precision at the leaf.
+- Sim gripper jams (found 2026-12-30): in some rollouts contact pushes the fingers from 75% to fully open during the approach (closure < 0.15 before any close command). Run 11 lowest 11/18 rollouts (1 success; without a jam 6/7), run 9 lowest 11/18, run 6 lowest 9/44 (1 success); highest 1/16, 3/16, 3/43. Never seen in the 100 real demos (gripper reading never below 0.24). Success in jammed rollouts is probably too low, but jams also happen on harder poses, so do not simply leave them out.
 - SmolVLA pads images to 512x512 keeping the aspect ratio (black rows on top), so 256x192 inputs are upscaled 2x.
 - The LR split uses `SMOLVLA_LM_LR` in `lerobot_train_win.py`: parameters under `vlm_with_expert.vlm.*` (LM, plus vision when unfrozen) get that peak LR; the rest get `--policy.optimizer_lr`. The logged `lr` is the rest group.
 - Throughput: expert only 1.42 steps/s (7.7 GB); expert + LM 1.31 (9.7 GB); + vision at batch 16 1.24-1.26 (15.4 GB). 512x384 costs the same as 256x192. Inference ~14-32 ms per request.
