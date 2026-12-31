@@ -471,11 +471,15 @@ lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=aarya/cornlea
   520 demos (8 failed twice: closed next to the leaf), 111,708 frames, 243 lowest / 269 highest, `--post_hold 20`. Replay worst 0.27 cm PASS; lead 3 frames; frames
   55-225 bright; fingers pushed open before the close in 2 demos, both recovered by themselves. `..._newgrip_shift7` = targets 7 frames earlier.
 - **Merged training set (2026-12-31): `lerobot/cornleaf_v2_cotrain_start39_newgrip`** = newgrip_shift7 (0-511) + real wedge12 (512-630), 631 episodes, 149,668
-  frames, made with `merge_cotrain.sh`, all checks OK. For ~50 % real: `COTRAIN_REAL_FROM=512 COTRAIN_REAL_REPEAT=3`. NOT trained yet.
+  frames, made with `merge_cotrain.sh`, all checks OK. For ~50 % real: `COTRAIN_REAL_FROM=512 COTRAIN_REAL_REPEAT=3`.
 - Deleted 2026-12-31 (Aarya): `rerender_512`, `rerender_512_tilt12_hold`, `rerender_start39_tilt0_spinel` (raw renders; their datasets are kept).
-- **NEXT (Windows): ask Aarya before training** the paper policies: C (sim + real, the merged set), B (real only), A again on `newgrip_shift7`
-  (run 11 used the old gripper data). `train_two_stage.sh`; then `heldout_check.py` on the 10 held-out demos before the robot. Infrared projector OFF in
-  real tests with these policies. Still to build: converter for the takeover / correction demos.
+- **Running since 2026-12-31 10:28 (Aarya approved both):** run 12 = paper policy C, sim + real 50 % on the merged set (`train_two_stage.sh
+  cornleaf_v2_cotrain_start39_newgrip cotrain_newgrip`, `COTRAIN_REAL_FROM=512 COTRAIN_REAL_REPEAT=3`) -> `C:/Claude Code/outputs/
+  smolvla_cornleaf_v2_cotrain_newgrip_{s1,s2}` + sim eval; then the ACT baseline on the same data (`train_act.sh`, one policy per instruction,
+  15k steps, colour augmentation) -> `act_cornleaf_v2_cotrain_newgrip_{highest,lowest}` + sim eval. Logs `outputs/corn_v2/train_cotrain_newgrip_chain.log`,
+  `train_act_cotrain_newgrip_chain.log`. `eval_sim.sh`: `INS=highest|lowest` = one instruction only.
+- **NEXT (Windows): when they are done**, `heldout_check.py` on the 10 held-out demos, then the robot (infrared projector OFF). Still to train, ask Aarya:
+  B (real only), A again on `newgrip_shift7` (run 11 used the old gripper data). Still to build: converter for the takeover / correction demos.
 - **Older NEXT (Windows, 2026-12-17):** 100 real demos arrive on the Lexar USB (`cornleaf_real_start39_2026-12-17/`):
   check `SHA256SUMS`, add `to_lerobot.py --real`, convert, re-render the #39 sim demos at wrist tilt 0, co-train
   (real ~half of each batch), ACT first. Details: `docs/REAL_DEMOS_2026-12-17.md`.

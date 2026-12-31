@@ -13,7 +13,7 @@ keeps --policy.optimizer_lr. The LR scheduler multiplies each group's own rate, 
 
 Optional, co-training: set COTRAIN_REAL_FROM (index of the first real episode in the merged dataset; real episodes
 must come last) and COTRAIN_REAL_REPEAT (k): every real episode is sampled k times per epoch instead of once, so
-real frames make up about k * real / (sim + k * real) of each batch. Only for training on all episodes.
+real frames make up about k * real / (sim + k * real) of each batch. Works with --dataset.episodes too (ACT, one instruction).
 """
 
 import os
@@ -45,9 +45,11 @@ def oversampled_sampler(dataset_from_indices, dataset_to_indices, episode_indice
     """EpisodeAwareSampler with the real episodes (index >= COTRAIN_REAL_FROM) listed k times."""
     first = int(os.environ["COTRAIN_REAL_FROM"])
     k = int(os.environ["COTRAIN_REAL_REPEAT"])
-    if episode_indices_to_use is not None:
-        raise SystemExit("COTRAIN_* oversampling needs all episodes (no --dataset.episodes)")
     starts, ends = list(dataset_from_indices), list(dataset_to_indices)
+    if episode_indices_to_use is not None:                      # keep the chosen episodes, sim first, real last
+        use = sorted(episode_indices_to_use)
+        first = sum(i < first for i in use)
+        starts, ends = [starts[i] for i in use], [ends[i] for i in use]
     n_sim = sum(e - s for s, e in zip(starts[:first], ends[:first]))
     n_real = sum(e - s for s, e in zip(starts[first:], ends[first:]))
     print(f"[TRAIN_WIN] co-training: {first} sim episodes ({n_sim} frames), {len(starts) - first} real episodes "

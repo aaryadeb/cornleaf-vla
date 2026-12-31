@@ -1,13 +1,14 @@
 #!/bin/bash
 # Sim eval of a SmolVLA checkpoint, highest then lowest, as on the robot (real lenses, start pose #39, --latch 3).
 #   bash eval_sim.sh <.../pretrained_model> <name> [poses per instruction, 20] [seed, 200] [more scripted_expert.py options, e.g. --old_gripper]
+# INS=highest or INS=lowest: only that instruction (ACT: one checkpoint per instruction).
 # Logs eval_<name>_{highest,lowest}.log, rollouts eval/<name>_{highest,lowest}. Runs that start with black cameras are repeated.
 CK=$1; NAME=$2; N=${3:-20}; SEED=${4:-200}; PORT=${PORT:-5612}; EXTRA=("${@:5}")
 PY=C:/Users/deb8/AppData/Local/miniconda3/envs/lerobot061/python.exe
 S=C:/IsaacLab/scripts/corn_v2; O=C:/IsaacLab/outputs/corn_v2
 export PYTHONUNBUFFERED=1
 say(){ echo "== $(date '+%m-%d %H:%M') $*"; }
-for ins in highest lowest; do
+for ins in ${INS:-highest lowest}; do
   E=$O/eval_${NAME}_$ins
   if [ -e "$O/eval/${NAME}_$ins" ]; then say "eval $ins: $O/eval/${NAME}_$ins already exists, pick another name"; exit 1; fi
   for try in 1 2 3 4 5; do
